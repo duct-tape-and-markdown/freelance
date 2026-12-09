@@ -135,12 +135,12 @@ export function memoryPrune(
     throw new EngineError("memory prune requires --keep <ref> (repeatable).", EC.MISSING_KEEP);
   }
 
-  // `--dry-run` is itself a no-op preview; otherwise require explicit
-  // `--confirm`. Return the plan + an explicit refusal when neither
-  // flag is set, so the skill sees the blast radius before committing.
-  const confirmed = opts.dryRun || opts.confirm;
-  const result = store.prune({ keep: opts.keep, dryRun: !confirmed });
-  if (confirmed) {
+  // Only `--confirm` on its own deletes. `--dry-run` previews and wins
+  // when both are passed. With neither, return the plan + an explicit
+  // refusal, so the skill sees the blast radius before committing.
+  const preview = opts.dryRun === true || opts.confirm !== true;
+  const result = store.prune({ keep: opts.keep, dryRun: preview });
+  if (opts.dryRun || opts.confirm) {
     outputJson(result);
     return;
   }

@@ -184,7 +184,7 @@ freelance memory by-source <filePath> [--limit N] [--offset N]
 
 Maintenance:
 
-- `freelance memory prune --keep <ref> [--keep <ref>]... [--dry-run | --yes]` — remove source rows whose content no longer matches either the working tree or any `--keep` ref. Always preview with `--dry-run` before running with `--yes`.
+- `freelance memory prune --keep <ref> [--keep <ref>]... [--dry-run | --confirm]` — remove source rows whose content no longer matches either the working tree or any `--keep` ref. Always preview with `--dry-run` before running with `--confirm`.
 - `freelance memory reset --confirm` — delete the db + WAL/SHM sidecars. Recovery path for schema-mismatch after an upgrade. Destroys all memory; the user should be aware.
 
 `memory emit` is gated server-side on "must be inside an active traversal". Skill activation implies one; nothing further to do.
