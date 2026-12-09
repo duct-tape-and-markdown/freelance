@@ -1,44 +1,32 @@
 # Freelance
 
-Graph-based workflow enforcement and persistent memory for AI coding agents.
+Workflow enforcement and source-checked memory for AI coding agents.
 
-Define structured workflows in YAML. Agents drive them through the `freelance` CLI, via a Claude Agent Skill that teaches the invariant protocol. Build a persistent knowledge graph that grows with every query and knows when its sources have changed.
+An agent told to follow a multi-step procedure follows it until it doesn't. A step gets skipped, "tests pass" is asserted instead of checked, and after its context is compacted the agent no longer knows where it was. Freelance takes the procedure out of the prompt:
 
-## Quick Start
+- **You write the procedure as a graph**, in YAML: nodes for the work, edges for the routes between them.
+- **The agent walks it one node at a time** through the `freelance` CLI. Each step returns that node's instructions and the edges open from it, so the agent only ever holds the step it is on.
+- **Gate nodes refuse to advance** until their conditions hold. A refusal is a structured error with exit code 2, so a skipped step is a failed command and not a silent omission.
+- **The position is a file on disk**, so it survives context compaction, a new session, or a different agent picking the work up.
 
-### Claude Code (plugin — recommended)
+Freelance also keeps a knowledge base the agent builds as it reads your code. Every claim records the files it came from and their hashes, and is marked stale when those files change.
 
-```
-/plugin marketplace add duct-tape-and-markdown/freelance
-/plugin install freelance@freelance-plugins
-```
+There is no server and no daemon. Every verb is a short-lived process that reads and writes `.freelance/` and prints JSON.
 
-This installs the CLI-driving skill and the session/compact hooks. Then scaffold the project with `freelance init` in a terminal.
-
-### Other clients (Cursor, Windsurf, Cline)
+## Try it in two minutes
 
 ```bash
-npm install -g freelance-mcp
-cd /path/to/your/project
-freelance init
+npm install -g freelance-mcp    # Node 22.12 or newer; the binary is `freelance`
+mkdir -p .freelance
 ```
 
-## Driving workflows via skill + CLI
-
-Freelance ships a single [Claude Agent Skill](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/overview) that teaches the agent how to drive any workflow through the `freelance` CLI. The skill activates from its description match — when the user mentions a workflow to run, describes a task matching a loaded workflow, or wants to continue an in-flight traversal.
-
-`freelance init --client claude-code` installs `SKILL.md` at `.claude/skills/freelance/` (project scope) or `~/.claude/skills/freelance/` (user scope) alongside the workflows directory. The plugin install path ships the same skill.
-
-The agent drives workflows through shell-out calls — `freelance status`, `freelance start <graphId>`, `freelance advance <edge>`, `freelance context set k=v`, `freelance inspect` — and branches on semantic exit codes (0 success, 1 internal, 2 blocked, 3 validation, 4 not found, 5 invalid input). Every runtime verb emits a structured JSON response on stdout; breadcrumbs go to stderr. See [`plugins/freelance/skills/freelance/SKILL.md`](plugins/freelance/skills/freelance/SKILL.md) for the driving protocol.
-
-## Workflows
-
-Workflows are directed graphs defined in YAML. The agent calls CLI verbs to traverse them — `freelance start` to begin, `freelance advance` to move between nodes. Gate nodes block advancement until conditions are met. State lives on disk under `.freelance/traversals/`, so it survives context compaction.
+Save this as `.freelance/my-workflow.workflow.yaml`:
 
 ```yaml
 id: my-workflow
 version: "1.0.0"
 name: "My Workflow"
+description: "Do a task, then pass a review gate"
 startNode: start
 
 context:
@@ -67,6 +55,65 @@ nodes:
     type: terminal
     description: "Workflow complete"
 ```
+
+Then walk it by hand, the way an agent would:
+
+```bash
+freelance start my-workflow      # enter the first node
+freelance advance done           # take the "done" edge to the review gate
+freelance advance approved       # try to pass the gate without doing the work
+```
+
+The gate refuses, and the process exits with code 2:
+
+```json
+{
+  "status": "error",
+  "isError": true,
+  "error": {
+    "code": "VALIDATION_FAILED",
+    "message": "Validation failed: Task must be completed before review.",
+    "kind": "blocked"
+  },
+  "currentNode": "review"
+}
+```
+
+(Trimmed: the full response also carries the traversal id and the valid transitions.) Record the work, and the same edge opens:
+
+```bash
+freelance context set taskDone=true
+freelance advance approved       # "status": "complete"
+```
+
+## Use it with an agent
+
+### Claude Code
+
+```
+/plugin marketplace add duct-tape-and-markdown/freelance
+/plugin install freelance@freelance-plugins
+```
+
+The plugin installs a [Claude Agent Skill](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/overview) that teaches the agent to drive any workflow through the CLI, and two hooks: one shows active workflows at session start, one re-orients the agent after compaction. Then scaffold the project with `freelance init` in a terminal.
+
+The skill activates from its description: when the user names a workflow to run, describes a task matching a loaded workflow, or wants to continue an in-flight traversal. `freelance init --client claude-code` installs the same `SKILL.md` at `.claude/skills/freelance/` (project scope) or `~/.claude/skills/freelance/` (user scope) without the plugin.
+
+The agent drives workflows through shell-out calls (`freelance status`, `freelance start <graphId>`, `freelance advance <edge>`, `freelance context set k=v`, `freelance inspect`) and branches on semantic exit codes: 0 success, 1 internal, 2 blocked, 3 validation, 4 not found, 5 invalid input. Every runtime verb emits a structured JSON response on stdout; breadcrumbs go to stderr. See [`plugins/freelance/skills/freelance/SKILL.md`](plugins/freelance/skills/freelance/SKILL.md) for the driving protocol.
+
+### Other agents (Cursor, Windsurf, Cline)
+
+```bash
+npm install -g freelance-mcp
+cd /path/to/your/project
+freelance init
+```
+
+`init` scaffolds `.freelance/` with a starter workflow. The driving skill is specific to Claude Code, so nothing teaches these agents the protocol for you: any agent that can run shell commands can drive the same CLI, and you point it there from that client's own rules file.
+
+## Workflows
+
+Workflows are directed graphs defined in YAML, one `.workflow.yaml` file each. The agent calls CLI verbs to traverse them: `freelance start` to begin, `freelance advance` to move between nodes. Gate nodes block advancement until conditions are met. State lives on disk under `.freelance/traversals/`, so it survives context compaction. The graph in [Try it](#try-it-in-two-minutes) is a complete one.
 
 **Node types:** action (do work), decision (pick a route), gate (enforce conditions), wait (pause for external signals), terminal (end state).
 
@@ -107,7 +154,32 @@ To customize, add memory settings to your `.freelance/config.yml` (see [Configur
 
 Two sealed workflows are auto-injected: `memory:compile` (read sources, emit propositions, evaluate coverage) and `memory:recall` (recall, source, compare, fill delta, evaluate). These can be referenced as subgraphs in your own workflows.
 
-### Memory CLI verbs
+The memory verbs are listed in the [CLI reference](#memory-verbs).
+
+## CLI reference
+
+Run `freelance --help` for full details and flags.
+
+### Workflow verbs
+
+| Command | Description |
+|---------|-------------|
+| `freelance status` | Discover available workflow graphs and active traversals (each with any `meta` tags). Surfaces `loadErrors` when any workflow yaml failed to parse or validate |
+| `freelance start <graphId>` | Begin traversing a graph (optional opaque `--meta key=value` tags for later lookup) |
+| `freelance advance <edge>` | Move to the next node via a labeled edge. `--minimal` drops the full-context echo + `node` blob and returns `contextDelta` (keys written this turn) for lean hot-path responses |
+| `freelance context set <key=value>...` | Update session context without advancing. `--minimal` returns `contextDelta` only |
+| `freelance meta set <key=value>...` | Merge opaque `meta` tags onto a traversal (add or overwrite) |
+| `freelance inspect [id]` | Read-only introspection. `--detail position\|history`, `--minimal` (strips `node` blob on position detail), `--fields <name>` (repeatable: `currentNode\|neighbors\|contextSchema\|definition`), and on history: `--limit <n>` / `--offset <n>` / `--include-snapshots`. Includes `meta` tags |
+| `freelance reset --confirm` | Clear traversal and start over |
+| `freelance guide [topic]` | Authoring guidance for writing graphs |
+| `freelance distill --mode distill\|refine` | Distill a task into a new workflow, or refine an existing one |
+| `freelance validate <dir>` | Validate graph definitions |
+| `freelance visualize <file>` | Render a graph as Mermaid or DOT |
+| `freelance sources hash <paths...>` | Compute hashes for source binding |
+| `freelance sources check <sources...>` | Verify source file hashes |
+| `freelance sources validate` | Validate source integrity across loaded graphs |
+
+### Memory verbs
 
 Write (gated by an active workflow traversal):
 
@@ -127,23 +199,21 @@ Read (available anytime):
 | `freelance memory search <query>` | Full-text search across proposition content (FTS5) |
 | `freelance memory status` | Knowledge graph health: total, valid, stale counts |
 
-## Workflow CLI verbs
+Recovery (available anytime):
 
 | Command | Description |
 |---------|-------------|
-| `freelance status` | Discover available workflow graphs and active traversals (each with any `meta` tags). Surfaces `loadErrors` when any workflow yaml failed to parse or validate |
-| `freelance start <graphId>` | Begin traversing a graph (optional opaque `--meta key=value` tags for later lookup) |
-| `freelance advance <edge>` | Move to the next node via a labeled edge. `--minimal` drops the full-context echo + `node` blob and returns `contextDelta` (keys written this turn) for lean hot-path responses |
-| `freelance context set <key=value>...` | Update session context without advancing. `--minimal` returns `contextDelta` only |
-| `freelance meta set <key=value>...` | Merge opaque `meta` tags onto a traversal (add or overwrite) |
-| `freelance inspect [id]` | Read-only introspection. `--detail position\|history`, `--minimal` (strips `node` blob on position detail), `--fields <name>` (repeatable: `currentNode\|neighbors\|contextSchema\|definition`), and on history: `--limit <n>` / `--offset <n>` / `--include-snapshots`. Includes `meta` tags |
-| `freelance reset --confirm` | Clear traversal and start over |
-| `freelance guide [topic]` | Authoring guidance for writing graphs |
-| `freelance distill --mode distill\|refine` | Distill a task into a new workflow, or refine an existing one |
-| `freelance validate <dir>` | Validate graph definitions |
-| `freelance sources hash <paths...>` | Compute hashes for source binding |
-| `freelance sources check <sources...>` | Verify source file hashes |
-| `freelance sources validate` | Validate source integrity across loaded graphs |
+| `freelance memory reset --confirm` | Delete `memory.db` and its sidecars (see [Resetting memory](#resetting-memory)) |
+
+### Setup and tooling
+
+| Command | Description |
+|---------|-------------|
+| `freelance init` | Interactive project setup: `.freelance/`, a starter workflow, and for Claude Code the driving skill |
+| `freelance config show` | Display the resolved configuration and which files contributed |
+| `freelance config set-local <key> <value>` | Modify `config.local.yml` |
+| `freelance catalog` | Emit the error-code catalog, with each code's exit status and recovery instruction |
+| `freelance completion bash\|zsh\|fish` | Shell completion script |
 
 ## Configuration
 
@@ -158,7 +228,7 @@ General precedence: **CLI flags > env vars > config.local.yml > config.yml > def
 
 | Field | CLI flag | Env var | `config.yml` | Notes |
 |---|---|---|---|---|
-| `workflows` | `--workflows` (repeatable) | `FREELANCE_WORKFLOWS` | ✓ (array, concatenates across files) | User/project dirs cascade automatically |
+| `workflows` | `--workflows` (repeatable) | `FREELANCE_WORKFLOWS_DIR` | ✓ (array, concatenates across files) | User/project dirs cascade automatically; the env var replaces the cascade |
 | `memory.enabled` | `--memory` / `--no-memory` | — | ✓ | CLI flag always wins |
 | `memory.dir` | `--memory-dir` | — | ✓ | Default: `.freelance/memory/` |
 | `maxDepth` | `--max-depth` | — | ✓ | Default: `5` |
@@ -237,7 +307,7 @@ If you're upgrading from a pre-1.3 install that used a `.state/` subdirectory, t
 Over a long project lifetime, `proposition_sources` accumulates rows from abandoned branches and old file versions. Each row is a `(proposition, file_path, content_hash)` coordinate in corpus-version space — stale entries aren't wrong, they're frames of reference you no longer care about. `freelance memory prune` is the explicit, user-initiated cleanup path; emit-time GC would collapse the multi-frame store (see `docs/memory-intent.md`).
 
 ```bash
-freelance memory prune --keep main --keep release --yes
+freelance memory prune --keep main --keep release --confirm
 freelance memory prune --keep main --dry-run
 ```
 
@@ -268,51 +338,19 @@ Deletes `memory.db` and its sidecars without opening the database, so it works e
 - `--no-memory` — disable memory entirely
 
 **Environment variables:**
-- `FREELANCE_WORKFLOWS_DIR` — colon-separated list of workflow directories (bypasses auto-scan)
+- `FREELANCE_WORKFLOWS_DIR` — list of workflow directories, colon-separated (semicolon on Windows); bypasses auto-scan
 
-## CLI
+## Design notes
 
-Agents drive Freelance through the CLI. Commands operate directly on the local state store — no daemon or server required.
+- [`docs/decisions.md`](docs/decisions.md) is the decisions log: each cross-file invariant and the reasoning behind it, including why the agent surface is a CLI and why the MCP server Freelance started with was removed.
+- [`docs/memory-intent.md`](docs/memory-intent.md) states what the memory store is for and the designs it rules out.
+- [`experiments/FINDINGS.md`](experiments/FINDINGS.md) records the blind A/B ablations run against the memory workflow's prompts. Each one toggled a single piece of prompt guidance and measured the change; several pieces were removed because they had no measurable effect.
 
-```
-# Setup
-freelance init                            # Interactive project setup
-freelance validate <dir>                  # Validate graph definitions
-freelance visualize <file>                # Render graph as Mermaid or DOT
+## Status
 
-# Traversals
-freelance status [--filter key=value ...]           # Show loaded graphs and active traversals (with meta); --filter narrows by meta
-freelance start <graphId> [--meta key=value ...]    # Begin a workflow traversal, optionally tagged
-freelance advance [edge] [--minimal]                # Move to next node via edge label; --minimal for lean response
-freelance context set <key=value...> [--minimal]    # Update traversal context; --minimal for lean response
-freelance meta set <key=value...>                   # Merge meta tags (add or overwrite)
-freelance inspect [traversalId] [--minimal]         # Read-only introspection (includes meta); --minimal trims node blob
-freelance reset [traversalId] --confirm             # Clear a traversal
+The latest release is 1.4.1. `main` carries fixes that are not yet published, listed under Unreleased in [`CHANGELOG.md`](CHANGELOG.md).
 
-# Memory
-freelance memory status                   # Proposition and entity counts
-freelance memory browse                   # Find entities by name or kind
-freelance memory inspect <entity>         # Full entity details
-freelance memory search <query>           # Full-text search
-freelance memory related <entity>         # Co-occurring entities
-freelance memory by-source <file>         # Propositions from a source file
-freelance memory emit <file>              # Write propositions from JSON
-
-# Graph tools
-freelance guide [topic]                   # Authoring guidance
-freelance distill                         # Get a distill prompt
-freelance sources hash <paths...>         # Compute source hashes
-freelance sources check <sources...>      # Validate source hashes
-freelance sources validate                # Validate all source bindings
-
-# Configuration
-freelance config show                     # Display resolved config with sources
-freelance config set-local <key> <value>  # Modify config.local.yml
-
-freelance completion bash|zsh|fish        # Shell completion script
-```
-
-Run `freelance --help` for full details and flags.
+The npm package is named `freelance-mcp` for historical reasons: releases before 1.4 shipped an MCP server. The package is now CLI-only and the binary is `freelance`.
 
 ## License
 

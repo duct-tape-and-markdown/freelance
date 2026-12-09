@@ -9,7 +9,7 @@
     {
       "name": "freelance",
       "source": "./plugins/freelance",
-      "description": "Graph-based workflow enforcement for AI coding agents. Adds MCP tools, hooks, and skills for structured workflow traversals.",
+      "description": "Graph-based workflow enforcement for AI coding agents. Adds the driving skill and session hooks for structured workflow traversals.",
       "author": {
         "name": "duct-tape-and-markdown"
       },
