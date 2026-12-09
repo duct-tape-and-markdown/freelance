@@ -571,7 +571,7 @@ Start with \`externalKey\` only. After the PR is opened, call \`freelance meta s
 
   "memory-workflows": `# Memory Workflows
 
-Freelance ships two sealed workflows that own writes to the knowledge graph. Direct calls to \`memory_emit\` and the CLI verb \`freelance memory prune\` are gated — they only succeed while a workflow traversal is active. Read tools (\`memory_browse\`, \`memory_inspect\`, \`memory_search\`, \`memory_related\`, \`memory_by_source\`, \`memory_status\`) are always available.
+Freelance ships two sealed workflows that own writes to the knowledge graph. \`freelance memory emit\` is gated: it only succeeds while a workflow traversal is active, and answers \`NO_TRAVERSAL\` otherwise. \`freelance memory prune\` is an operator verb guarded by \`--confirm\`. Read tools (\`memory_browse\`, \`memory_inspect\`, \`memory_search\`, \`memory_related\`, \`memory_by_source\`, \`memory_status\`) are always available.
 
 ## memory:compile
 

@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **`freelance memory emit` refuses outside an active traversal.** The
+  gate `docs/memory-intent.md` § "Emit is gated by traversal" describes
+  lived in the MCP server and went with it in 1.4, so the CLI verb wrote
+  from any shell. It now answers `NO_TRAVERSAL` unless some traversal is
+  active, whichever graph it runs. Start one (`freelance start
+  memory:compile`, or any workflow) before emitting.
+
 ### Removed
 
 - **`reason` field dropped from gate-block envelopes (#211).**
