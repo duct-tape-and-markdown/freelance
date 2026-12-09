@@ -40,6 +40,7 @@ import {
   createMemoryStore,
   loadGraphSetup,
   loadMemorySetup,
+  requireActiveTraversal,
   resolveMemoryConfig,
 } from "./setup.js";
 import { distillRun, guideShow, sourcesCheck, sourcesHash, sourcesValidate } from "./stateless.js";
@@ -399,8 +400,18 @@ addWorkflowsOpt(
 addWorkflowsOpt(
   memoryCmd
     .command("emit <file>")
-    .description("Write propositions from JSON file (use - for stdin)"),
-).action((file, opts) => runMemoryVerb(opts, (store) => memoryEmit(store, file)));
+    .description(
+      "Write propositions from JSON file (use - for stdin); requires an active traversal",
+    ),
+).action((file, opts) => {
+  // Stays inline (not runMemoryVerb): the traversal gate needs
+  // `setup.graphsDirs` to find the traversal records.
+  const { store, setup } = createMemoryStore({ workflows: opts.workflows });
+  return runCliHandler(store, () => {
+    requireActiveTraversal(setup.graphsDirs);
+    memoryEmit(store, file);
+  });
+});
 
 addWorkflowsOpt(
   memoryCmd

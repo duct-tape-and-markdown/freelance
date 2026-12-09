@@ -179,7 +179,29 @@ describe("CLI error envelope — wire-level contract", () => {
     assertEnvelope(result, "INVALID_CONTEXT_JSON");
   });
 
+  it("NO_TRAVERSAL — freelance memory emit outside any traversal", () => {
+    const sourceFile = path.join(tmpDir, "notes.md");
+    fs.writeFileSync(sourceFile, "Gates refuse to advance until their conditions hold.\n");
+    const batch = JSON.stringify([
+      { content: "Gates refuse to advance.", entities: ["gates"], sources: ["notes.md"] },
+    ]);
+
+    const refused = runCli(["memory", "emit", "-"], tmpDir, batch);
+    assertEnvelope(refused, "NO_TRAVERSAL");
+    const before = JSON.parse(runCli(["memory", "status"], tmpDir).stdout);
+    expect(before.total_propositions).toBe(0);
+
+    // The same payload lands once any traversal is active: the refusal
+    // above was the gate, not the batch.
+    expect(runCli(["start", "valid-simple"], tmpDir).exitCode).toBe(0);
+    const accepted = runCli(["memory", "emit", "-"], tmpDir, batch);
+    expect(accepted.exitCode, accepted.stdout).toBe(0);
+    const after = JSON.parse(runCli(["memory", "status"], tmpDir).stdout);
+    expect(after.total_propositions).toBe(1);
+  });
+
   it("INVALID_EMIT_JSON — freelance memory emit - with bad stdin", () => {
+    runCli(["start", "valid-simple"], tmpDir);
     const result = runCli(["memory", "emit", "-"], tmpDir, "not-json\n");
     assertEnvelope(result, "INVALID_EMIT_JSON");
   });

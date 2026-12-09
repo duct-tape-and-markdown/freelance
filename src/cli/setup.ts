@@ -18,7 +18,7 @@ import { loadGraphsGraceful, resolveGraphsDirs, resolveSourceRoot } from "../gra
 import type { MemoryConfig, MemoryStore } from "../memory/index.js";
 import { createCachingResolver, extractSection } from "../section-resolver.js";
 import type { SourceOptions } from "../sources.js";
-import type { TraversalStore } from "../state/index.js";
+import { openStateStore, type TraversalStore } from "../state/index.js";
 import type { LoadError, ValidatedGraph } from "../types.js";
 
 // --- Layout helpers ---
@@ -102,6 +102,23 @@ export function resolveTraversalsDir(graphsDirs: string[]): string {
     if (fs.existsSync(dir)) return traversalsDirFor(dir);
   }
   return traversalsDirFor(graphsDirs[0] ?? ".freelance");
+}
+
+/**
+ * Refuse a memory write made outside any workflow traversal. Any
+ * active traversal satisfies the gate, whichever graph it runs: the
+ * invariant is that the caller deliberately started a workflow, not
+ * which one. See `docs/memory-intent.md` § "Emit is gated by traversal".
+ */
+export function requireActiveTraversal(graphsDirs: string[]): void {
+  const traversals = openStateStore(resolveTraversalsDir(graphsDirs));
+  if (traversals.listIds().length === 0) {
+    throw new EngineError(
+      "Memory writes require an active workflow traversal. Start one first: " +
+        "freelance start memory:compile (or any workflow).",
+      EC.NO_TRAVERSAL,
+    );
+  }
 }
 
 // --- Memory config resolution ---

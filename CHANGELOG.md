@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **`freelance memory emit` refuses outside an active traversal.** The
+  gate `docs/memory-intent.md` § "Emit is gated by traversal" describes
+  lived in the MCP server and went with it in 1.4, so the CLI verb wrote
+  from any shell. It now answers `NO_TRAVERSAL` unless some traversal is
+  active, whichever graph it runs. Start one (`freelance start
+  memory:compile`, or any workflow) before emitting.
+
 ### Removed
 
 - **`reason` field dropped from gate-block envelopes (#211).**
@@ -18,6 +27,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   advance. Read `error.message` instead.
 
 ### Fixed
+
+- **`freelance memory prune --dry-run` no longer deletes.** The handler
+  treated `--dry-run` as confirmation and ran the prune for real, answering
+  `"dry_run": false`. Only `--confirm` on its own deletes now; `--dry-run`
+  previews and wins when both are passed. The driving skill and the README
+  told callers to run the delete with `--yes`, a flag removed in 1.4; both
+  now say `--confirm`.
 
 - **CI `arethetypeswrong` step no longer crashes on every PR.** attw keeps
   only the last fflate `Gunzip` chunk when decompressing the package

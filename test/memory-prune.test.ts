@@ -2,7 +2,9 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { memoryPrune } from "../src/cli/memory.js";
+import { runCliHandler } from "../src/cli/output.js";
 import { openDatabase } from "../src/memory/db.js";
 import { MemoryStore } from "../src/memory/store.js";
 
@@ -280,5 +282,85 @@ describe("memory prune (content-reachability)", () => {
 
       expect(readPropSources(dbPath)).toHaveLength(1);
     });
+  });
+});
+
+/**
+ * The `freelance memory prune` handler over a real store and a real git
+ * repo: which flag combinations delete, read off the database afterwards
+ * and never off the handler's own report.
+ */
+describe("memoryPrune handler flags", () => {
+  let dir: string;
+  let dbPath: string;
+  let store: MemoryStore;
+  let stdoutSpy: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    vi.spyOn(process, "exit").mockImplementation((() => {
+      throw new Error("process.exit");
+    }) as never);
+    stdoutSpy = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+
+    dir = createGitDir();
+    dbPath = path.join(dir, "memory.db");
+    store = new MemoryStore(openDatabase(dbPath), dir);
+
+    // One row whose source content is live nowhere: the file's v1 bytes
+    // are amended out of `main` and replaced on disk.
+    fs.writeFileSync(path.join(dir, "a.ts"), "v1");
+    commitAll(dir, "v1");
+    store.emit([{ content: "a v1", entities: ["A"], sources: ["a.ts"] }]);
+    fs.writeFileSync(path.join(dir, "a.ts"), "replaced");
+    git(dir, "add", "a.ts");
+    git(dir, "-c", "commit.gpgsign=false", "commit", "-q", "--amend", "--no-edit");
+  });
+
+  afterEach(() => {
+    store.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+    vi.restoreAllMocks();
+  });
+
+  function stdoutJson(): { dry_run?: boolean; rows_pruned?: number; error?: { code: string } } {
+    return JSON.parse(stdoutSpy.mock.calls.map((c: [string]) => c[0]).join(""));
+  }
+
+  it("--dry-run reports the plan and deletes nothing", async () => {
+    expect(readPropSources(dbPath)).toHaveLength(1);
+
+    await runCliHandler(store, () => memoryPrune(store, { keep: ["main"], dryRun: true }));
+
+    expect(stdoutJson()).toMatchObject({ dry_run: true, rows_pruned: 1 });
+    expect(readPropSources(dbPath)).toHaveLength(1);
+  });
+
+  it("--dry-run wins when --confirm is passed with it", async () => {
+    await runCliHandler(store, () =>
+      memoryPrune(store, { keep: ["main"], dryRun: true, confirm: true }),
+    );
+
+    expect(stdoutJson()).toMatchObject({ dry_run: true, rows_pruned: 1 });
+    expect(readPropSources(dbPath)).toHaveLength(1);
+  });
+
+  it("--confirm deletes", async () => {
+    expect(readPropSources(dbPath)).toHaveLength(1);
+
+    await runCliHandler(store, () => memoryPrune(store, { keep: ["main"], confirm: true }));
+
+    expect(stdoutJson()).toMatchObject({ dry_run: false, rows_pruned: 1 });
+    expect(readPropSources(dbPath)).toHaveLength(0);
+  });
+
+  it("neither flag refuses with the plan and deletes nothing", async () => {
+    await expect(
+      runCliHandler(store, () => memoryPrune(store, { keep: ["main"] })),
+    ).rejects.toThrow("process.exit");
+
+    const out = stdoutJson();
+    expect(out.error?.code).toBe("CONFIRM_REQUIRED");
+    expect(out).toMatchObject({ dry_run: true, rows_pruned: 1 });
+    expect(readPropSources(dbPath)).toHaveLength(1);
   });
 });
