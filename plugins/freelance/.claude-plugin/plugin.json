@@ -1,7 +1,7 @@
 {
   "$schema": "https://anthropic.com/claude-code/plugin.schema.json",
   "name": "freelance",
-  "description": "Graph-based workflow enforcement for AI coding agents. Enforces structured workflows via MCP — state survives context compaction.",
+  "description": "Graph-based workflow enforcement for AI coding agents. The agent drives structured workflows through the freelance CLI — state survives context compaction.",
   "version": "1.4.1",
   "author": {
     "name": "duct-tape-and-markdown",
