@@ -181,12 +181,12 @@ Run `freelance --help` for full details and flags.
 
 ### Memory verbs
 
-Write (gated by an active workflow traversal):
+Write:
 
 | Command | Description |
 |---------|-------------|
-| `freelance memory emit <file>` | Write propositions with required per-file source attribution (use `-` for stdin) |
-| `freelance memory prune --keep <ref>` | Scope-bounded delete by content-reachability (see [Pruning memory](#pruning-memory)) |
+| `freelance memory emit <file>` | Write propositions with required per-file source attribution (use `-` for stdin). Gated: it only succeeds while a workflow traversal is active |
+| `freelance memory prune --keep <ref>` | Scope-bounded delete by content-reachability (see [Pruning memory](#pruning-memory)). Previews unless `--confirm` is passed |
 
 Read (available anytime):
 
