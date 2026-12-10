@@ -90,11 +90,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   written, and FTS5 reads `/`, `.`, `'` and `:` as syntax, so
   `freelance memory search src/a.ts` or `"what's cached"` answered
   `INTERNAL` ("fts5: syntax error") with exit 1, the report-and-stop code.
-  A query FTS5 accepts keeps its FTS5 meaning (quoted phrases, `prefix*`,
-  AND / OR / NOT). Any other query is now matched as plain text, each
-  whitespace-separated term literally and all of them required, and an
-  empty query answers no matches. The `memory_search` hook shares the
-  change.
+  A term FTS5 would read as syntax is now matched as the text it holds,
+  and FTS5 syntax keeps its meaning around it: quoted phrases, `prefix*`,
+  AND / OR / NOT and parentheses, so `parser NOT src/legacy.ts` still
+  excludes. Operators that do not parse (`parser AND`, an unclosed
+  parenthesis) answer `INVALID_SEARCH_QUERY` with exit 5 instead of
+  being read some other way. A query with no word in it answers no
+  matches. The `memory_search` hook shares the change.
 
 - **`freelance memory reset --confirm` no longer leaves an empty
   `memory/` directory behind (#197).** `resolveMemoryConfig` in

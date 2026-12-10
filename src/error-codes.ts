@@ -62,6 +62,7 @@ export const ENGINE_ERROR_CODES = {
     "INVALID_CONTEXT_JSON",
     "INVALID_EMIT_JSON",
     "INVALID_EMIT_SHAPE",
+    "INVALID_SEARCH_QUERY",
     "INVALID_META",
     "INVALID_FLAG_VALUE",
   ],
@@ -186,6 +187,7 @@ export const EC = {
   INVALID_CONTEXT_JSON: "INVALID_CONTEXT_JSON",
   INVALID_EMIT_JSON: "INVALID_EMIT_JSON",
   INVALID_EMIT_SHAPE: "INVALID_EMIT_SHAPE",
+  INVALID_SEARCH_QUERY: "INVALID_SEARCH_QUERY",
   INVALID_META: "INVALID_META",
   INVALID_FLAG_VALUE: "INVALID_FLAG_VALUE",
   NO_EDGES: "NO_EDGES",
@@ -329,6 +331,7 @@ export const RECOVERY = {
   INVALID_CONTEXT_JSON: { verb: "advance", kind: "fix-context" },
   INVALID_EMIT_JSON: { verb: "memory emit", kind: "fix-context" },
   INVALID_EMIT_SHAPE: { verb: "memory emit", kind: "fix-context" },
+  INVALID_SEARCH_QUERY: { verb: "memory search", kind: "fix-context" },
   INVALID_META: { verb: "advance", kind: "fix-context" },
   INVALID_FLAG_VALUE: { verb: null, kind: "fix-context" },
 

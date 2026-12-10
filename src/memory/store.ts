@@ -113,39 +113,78 @@ function hashPropContent(content: string): string {
 // carries a different code and must not be read as a malformed query.
 const SQLITE_ERROR = 1;
 
-function ftsAccepts(db: Db, expression: string): boolean {
+/** FTS5's message when it cannot parse `expression`, or null when it can. */
+function ftsRejection(db: Db, expression: string): string | null {
   try {
     db.prepare("SELECT 1 FROM propositions_fts WHERE propositions_fts MATCH ? LIMIT 1").get(
       expression,
     );
-    return true;
+    return null;
   } catch (e) {
-    if ((e as { errcode?: unknown }).errcode === SQLITE_ERROR) return false;
+    if ((e as { errcode?: unknown }).errcode === SQLITE_ERROR) {
+      return e instanceof Error ? e.message : String(e);
+    }
     throw e;
   }
 }
 
+// A word FTS5 reads as a plain term, with an optional prefix `*`.
+const BAREWORD = /^[\p{L}\p{N}_\u0080-\u{10FFFF}]+\*?$/u;
+// Barewords joined by hyphens: `query-driven`.
+const HYPHENATED = /^[\p{L}\p{N}_]+(?:-[\p{L}\p{N}_]+)+$/u;
+const OPERATORS = new Set(["AND", "OR", "NOT"]);
+// A quoted FTS5 string (`""` escapes a quote), a parenthesis, or a run
+// of anything else up to whitespace or a parenthesis.
+const QUOTED = /^"(?:[^"]|"")*"\*?$/u;
+const TOKEN = /"(?:[^"]|"")*"\*?|[()]|[^\s()]+/gu;
+const HAS_WORD = /[\p{L}\p{N}]/u;
+
+/**
+ * Rewrite a query token by token: quoted strings, parentheses and the
+ * AND / OR / NOT operators keep their FTS5 meaning; a hyphenated word
+ * reads as its words; any other term FTS5 would parse as syntax
+ * (`src/a.ts`, `what's`, `error:`) becomes a quoted string.
+ */
+function quoteNonWords(query: string): string {
+  return (query.match(TOKEN) ?? [])
+    .map((token) => {
+      if (QUOTED.test(token)) return token;
+      if (token === "(" || token === ")" || OPERATORS.has(token)) return token;
+      if (BAREWORD.test(token)) return token;
+      if (HYPHENATED.test(token)) return token.replaceAll("-", " ");
+      const prefix = token.endsWith("*") ? "*" : "";
+      const body = prefix ? token.slice(0, -1) : token;
+      return `"${body.replaceAll('"', '""')}"${prefix}`;
+    })
+    .join(" ");
+}
+
 /**
  * The FTS5 MATCH expression for a search query, or null when the query
- * holds no term to match.
+ * holds no word to match.
  *
- * A query FTS5 accepts keeps its FTS5 meaning: quoted phrases, prefix
- * `*`, AND / OR / NOT. Any other query is plain text. FTS5 gives `/`,
- * `.`, `'` and `:` syntactic meaning, so `src/a.ts` or `what's` is an
- * error as written; each whitespace-separated term of such a query is
- * matched as a literal string, all terms required.
+ * Queries take FTS5 syntax: quoted phrases, prefix `*`, AND / OR / NOT
+ * and parentheses. A term FTS5 would read as syntax is matched as the
+ * text it holds, so `src/a.ts` or `what's` searches for those words and
+ * `parser NOT src/legacy.ts` still excludes the second term. A query
+ * whose operators do not parse (`parser AND`, an unclosed parenthesis)
+ * is refused with `INVALID_SEARCH_QUERY` rather than read some other way.
  */
 function ftsMatchExpression(db: Db, query: string): string | null {
-  const terms = query.split(/\s+/).filter(Boolean);
-  if (terms.length === 0) return null;
-
-  // A bare hyphen is FTS5's NOT operator; between two words the caller
-  // means the compound ("query-driven"), so read it as a space. Quoted
-  // phrases are left alone.
-  const hyphensAsSpaces = query.replace(/(?<!["])\b(\w+)-(\w+)\b(?!["])/g, "$1 $2");
-  if (ftsAccepts(db, hyphensAsSpaces)) return hyphensAsSpaces;
-
-  return terms.map((term) => `"${term.replaceAll('"', '""')}"`).join(" ");
+  if (!HAS_WORD.test(query)) return null;
+  // A query FTS5 parses as written keeps every FTS5 form, column
+  // filters and NEAR included, once hyphenated words read as words.
+  const asWritten = query.replace(/(?<!["])\b(\w+)-(\w+)\b(?!["])/g, "$1 $2");
+  if (ftsRejection(db, asWritten) === null) return asWritten;
+  const expression = quoteNonWords(query);
+  const rejection = ftsRejection(db, expression);
+  if (rejection !== null) {
+    throw new EngineError(
+      `Search query does not parse: ${rejection}. Operators (AND, OR, NOT) need a term on each side and parentheses must close; quote the query to search for it as text.`,
+      EC.INVALID_SEARCH_QUERY,
+    );
+  }
+  return expression;
 }
 
 export class MemoryStore {
