@@ -8,7 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Command, Option } from "commander";
-import { EC } from "../errors.js";
+import { EC, EngineError } from "../errors.js";
 import { INSPECT_FIELDS } from "../types.js";
 import { VERSION } from "../version.js";
 import { catalog } from "./catalog.js";
@@ -73,6 +73,22 @@ program
   .description("Graph-based workflow enforcement for AI coding agents")
   .version(VERSION)
   .showSuggestionAfterError()
+  // A command line commander rejects (unknown option, missing argument,
+  // invalid choice, unknown verb) is invalid input from the caller. Left
+  // to commander it exits 1, the code that means "internal failure,
+  // report and stop". Rethrow it so `bin.ts` answers the error envelope
+  // and exit 5 like every other malformed invocation. `--help` and
+  // `--version` arrive here with exit code 0 and fall through to the exit.
+  .exitOverride((err) => {
+    if (err.exitCode === 0) return;
+    // `commander.help`: no verb ran (a group with no verb, `help
+    // <unknown>`), and commander has printed help to stderr instead.
+    const message =
+      err.code === "commander.help"
+        ? "No verb ran; commander printed the help for the command given."
+        : err.message.replace(/^error: /, "");
+    throw new EngineError(message, EC.INVALID_FLAG_VALUE);
+  })
   .configureHelp({
     sortSubcommands: false,
     sortOptions: false,

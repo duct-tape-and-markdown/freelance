@@ -304,14 +304,14 @@ function resolveContent(
   section: string | undefined,
   resolver?: SectionResolver,
 ): string {
+  if (!fs.statSync(absolutePath, { throwIfNoEntry: false })?.isFile()) {
+    throw new EngineError(`Source file not found: ${absolutePath}`, EC.FILE_NOT_FOUND);
+  }
   if (section && resolver) {
     const sectionContent = resolver(absolutePath, section);
     if (sectionContent !== null) return sectionContent;
   }
 
   // Fall back to whole file
-  if (!fs.existsSync(absolutePath)) {
-    throw new Error(`Source file not found: ${absolutePath}`);
-  }
   return fs.readFileSync(absolutePath, "utf-8");
 }

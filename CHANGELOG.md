@@ -16,6 +16,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   active, whichever graph it runs. Start one (`freelance start
   memory:compile`, or any workflow) before emitting.
 
+- **A malformed command line answers the error envelope and exit 5.**
+  An unknown option, an option missing its value, a value outside an
+  option's choices, an unknown verb, a missing or excess argument, and a
+  command group run with no verb printed to stderr and exited 1, the code
+  the catalog reserves for an internal failure. They
+  now answer `INVALID_FLAG_VALUE` on stdout with exit 5, like every
+  other invalid input. A script that tested for exit 1 on a usage error
+  needs exit 5. `--help` and `--version` still exit 0.
+
 ### Removed
 
 - **`reason` field dropped from gate-block envelopes (#211).**
@@ -51,6 +60,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   verbs now read such a directory as an empty project rooted at
   `./.freelance`, and the traversals directory is created by the first
   traversal written, not by opening the store.
+
+- **`--context` accepts only a JSON object.** `freelance start` and
+  `freelance advance` took any JSON: an array or a string was spread
+  into the context as index keys (`"0"`, `"1"`), and a number or `null`
+  was dropped without a word. Anything but an object now answers
+  `INVALID_CONTEXT_JSON`.
+
+- **`freelance sources hash` on a missing file answers `FILE_NOT_FOUND`.**
+  A missing file, a section of a missing file, or a directory answered
+  `INTERNAL` with exit 1; they now answer `FILE_NOT_FOUND` with exit 4.
 
 - **CI `arethetypeswrong` step no longer crashes on every PR.** attw keeps
   only the last fflate `Gunzip` chunk when decompressing the package
