@@ -6,6 +6,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { Command, Option } from "commander";
 import { EC, EngineError } from "../errors.js";
 import { INSPECT_FIELDS } from "../types.js";
@@ -567,7 +568,7 @@ program
       fatal(`Unknown shell: ${shell}. Supported: ${supported.join(", ")}`, EC.UNKNOWN_SHELL);
     }
     const completionFile = path.resolve(
-      path.dirname(new URL(import.meta.url).pathname),
+      path.dirname(fileURLToPath(import.meta.url)),
       "..",
       "..",
       "templates",
