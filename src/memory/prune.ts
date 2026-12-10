@@ -135,8 +135,12 @@ export function prune(db: Db, sourceRoot: string, options: PruneOptions): PruneR
   // cat-file wants paths relative to the git toplevel. The Freelance
   // source root may be a subdirectory of the repo, so file_path as
   // stored is relative to sourceRoot — translate once.
-  const specs: string[] = [];
-  const specToPath = new Map<string, string>();
+  //
+  // Several stored file_paths can name one repo path: stores written
+  // before paths were normalized at emit hold `src/a.ts` beside
+  // `./src/a.ts`. A blob read at a ref is live for every spelling of
+  // its path, so each spec maps to all of them.
+  const pathsBySpec = new Map<string, string[]>();
   for (const { sha } of resolved) {
     for (const fp of distinctPaths) {
       const absPath = path.resolve(sourceRoot, fp);
@@ -146,18 +150,19 @@ export function prune(db: Db, sourceRoot: string, options: PruneOptions): PruneR
       if (repoPath.startsWith("..") || path.isAbsolute(repoPath)) continue;
       // cat-file speaks forward-slash paths; normalize Windows separators.
       const spec = `${sha}:${repoPath.replace(/\\/g, "/")}`;
-      specs.push(spec);
-      specToPath.set(spec, fp);
+      const spellings = pathsBySpec.get(spec);
+      if (spellings) spellings.push(fp);
+      else pathsBySpec.set(spec, [fp]);
     }
   }
 
-  const blobs = readBlobsAtRefs(sourceRoot, specs);
+  const blobs = readBlobsAtRefs(sourceRoot, [...pathsBySpec.keys()]);
   for (const [spec, bytes] of blobs) {
     if (bytes === null) continue;
-    const fp = specToPath.get(spec);
-    if (!fp) continue;
     const hash = hashContent(bytes.toString("utf-8"));
-    liveHashes.get(fp)?.add(hash);
+    for (const fp of pathsBySpec.get(spec) ?? []) {
+      liveHashes.get(fp)?.add(hash);
+    }
   }
 
   // --- 4. Identify victims. ---

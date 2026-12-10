@@ -170,8 +170,13 @@ export class MemoryStore {
 
   /**
    * Validate a source file path against the source root. Returns the stored
-   * (relative) path and the resolved absolute path. Throws
-   * `SOURCE_OUTSIDE_ROOT` if the path escapes the source root.
+   * path and the resolved absolute path. Throws `SOURCE_OUTSIDE_ROOT` if
+   * the path escapes the source root.
+   *
+   * The stored path is the one spelling a file has in the store: relative
+   * to the source root, normalized, forward slashes. `src/a.ts`,
+   * `./src/a.ts`, `src//a.ts` and the absolute path all store and look up
+   * the same row, so a file's provenance never splits across spellings.
    *
    * Shared by write paths (`emit`) and reads (`bySource`) so the
    * "user-supplied file path → stored path" contract lives in one place
@@ -189,9 +194,7 @@ export class MemoryStore {
   } {
     const resolvedPath = resolveSourcePath(filePath, this.sourceRoot, { enforceBoundary: true });
 
-    const storedPath = path.isAbsolute(filePath)
-      ? path.relative(this.sourceRoot, filePath)
-      : filePath;
+    const storedPath = path.relative(this.sourceRoot, resolvedPath).split(path.sep).join("/");
 
     return { storedPath, resolvedPath };
   }
