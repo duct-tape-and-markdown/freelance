@@ -241,6 +241,46 @@ describe("memory prune (content-reachability)", () => {
     });
   });
 
+  describe("path spellings", () => {
+    // Stores written before emit normalized paths can hold one file
+    // under several spellings. Plant such rows directly.
+    function addSourceRow(propositionId: string, filePath: string, contentHash: string): void {
+      const db = openDatabase(dbPath);
+      try {
+        db.prepare(
+          "INSERT INTO proposition_sources (proposition_id, file_path, content_hash) VALUES (?, ?, ?)",
+        ).run(propositionId, filePath, contentHash);
+      } finally {
+        db.close();
+      }
+    }
+
+    it("keeps every spelling of a path whose content is live at a keep ref", () => {
+      fs.mkdirSync(path.join(dir, "src"));
+      fs.writeFileSync(path.join(dir, "src", "a.ts"), "v1");
+      commitAll(dir, "v1");
+      const emitted = store.emit([
+        { content: "first claim", entities: ["A"], sources: ["src/a.ts"] },
+        { content: "second claim", entities: ["A"], sources: ["src/a.ts"] },
+      ]);
+      const v1Hash = store.inspect("A").propositions[0] as { source_files: { hash: string }[] };
+      const [first, second] = emitted.propositions;
+      addSourceRow(first.id, "./src/a.ts", v1Hash.source_files[0].hash);
+      addSourceRow(second.id, "src//a.ts", v1Hash.source_files[0].hash);
+      // The working tree moves on; v1 stays live only at main.
+      fs.writeFileSync(path.join(dir, "src", "a.ts"), "v2");
+
+      const result = store.prune({ keep: ["main"] });
+
+      expect(result.rows_pruned).toBe(0);
+      expect(
+        readPropSources(dbPath)
+          .map((r) => r.file_path)
+          .sort(),
+      ).toEqual(["./src/a.ts", "src//a.ts", "src/a.ts", "src/a.ts"]);
+    });
+  });
+
   describe("atomicity", () => {
     it("commits all victim deletes in a single transaction", () => {
       // Build a state where two rows should be pruned. If prune ran

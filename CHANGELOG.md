@@ -28,12 +28,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`memory:compile` and `memory:recall` are startable again.** The sealed
+  memory workflows were injected by the MCP server, and the injection went
+  with it in 1.4: `freelance start memory:compile` answered
+  `GRAPH_NOT_FOUND`, `freelance status` did not list either workflow, and a
+  user workflow that subgraphed into one passed `freelance validate` and
+  then failed at the push. The CLI now merges both into the loaded graphs
+  whenever memory is enabled.
+
 - **`freelance memory prune --dry-run` no longer deletes.** The handler
   treated `--dry-run` as confirmation and ran the prune for real, answering
   `"dry_run": false`. Only `--confirm` on its own deletes now; `--dry-run`
   previews and wins when both are passed. The driving skill and the README
   told callers to run the delete with `--yes`, a flag removed in 1.4; both
   now say `--confirm`.
+
+- **`freelance status` no longer fails in a directory with no project.**
+  With no `.freelance/` in the working directory or the home directory,
+  the first traversal verb answered `INTERNAL` ("sourceRoot is required
+  when memory is enabled"), exited 1, and left an empty
+  `.freelance/traversals/` behind, which made the second run succeed. The
+  verbs now read such a directory as an empty project rooted at
+  `./.freelance`, and the traversals directory is created by the first
+  traversal written, not by opening the store.
 
 - **CI `arethetypeswrong` step no longer crashes on every PR.** attw keeps
   only the last fflate `Gunzip` chunk when decompressing the package
@@ -45,6 +62,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the override applies. See decisions log § "`arethetypeswrong` runs from
   a pinned local install".
 
+- **`memory prune` no longer deletes rows that are live at a `--keep`
+  ref when a file is stored under two spellings.** `memory emit` stored a
+  relative source path exactly as written, so `src/a.ts` and `./src/a.ts`
+  became separate rows for one file. Prune read each blob at a ref once
+  and credited it to a single spelling; rows under the others, the plain
+  one included, were deleted once the working tree moved on. A blob is now
+  live for every stored spelling of its path, and `emit` and `by-source`
+  normalize to one stored form (relative to the source root, forward
+  slashes), so `memory by-source ./src/a.ts` no longer answers an empty
+  list for a file memory knows. Rows already stored under another
+  spelling are still found only by that spelling. On Windows that
+  includes rows emitted with an absolute path, which were stored with
+  backslashes.
+
 - **`.freelance/.gitattributes` now generated alongside `.gitignore`
   to pin EOL to LF.** Without it, Windows clones with
   `core.autocrlf=true` (the platform default) rewrite the working-tree
@@ -54,6 +85,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   upserts `.gitattributes` (`* eol=lf`) using the same marker-gated
   pattern as `.gitignore`; user-authored files (no marker) are left
   alone.
+
+- **`memory search` accepts plain text.** The query went to FTS5 as
+  written, and FTS5 reads `/`, `.`, `'` and `:` as syntax, so
+  `freelance memory search src/a.ts` or `"what's cached"` answered
+  `INTERNAL` ("fts5: syntax error") with exit 1, the report-and-stop code.
+  A query FTS5 accepts keeps its FTS5 meaning (quoted phrases, `prefix*`,
+  AND / OR / NOT). Any other query is now matched as plain text, each
+  whitespace-separated term literally and all of them required, and an
+  empty query answers no matches. The `memory_search` hook shares the
+  change.
 
 - **`freelance memory reset --confirm` no longer leaves an empty
   `memory/` directory behind (#197).** `resolveMemoryConfig` in
@@ -67,6 +108,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `buildMemoryStore`'s lazy thunk in `src/compose.ts`, where opening
   the SQLite handle happens anyway. Codified in `docs/decisions.md` §
   "Memory directory creation lives in `buildMemoryStore`".
+
+- **Shell completions match the CLI.** The bash, zsh and fish scripts
+  still offered `mcp`, `daemon`, `memory-register`, `memory register`,
+  `memory end`, `--json` and `--no-color`, none of which exist since 1.4,
+  and lacked `meta`, `catalog`, `memory prune` and `memory reset`. They
+  now list the current verbs, and a test compares each script with the
+  commander program. `freelance completion <shell>` also failed with
+  `COMPLETION_NOT_FOUND` when the package was installed under a path
+  containing a space, because the script path was taken from a URL
+  without decoding it.
 
 - **The README no longer documents flags that do not exist.** It listed
   `--memory`, `--no-memory`, `--memory-dir` and `--max-depth` as overrides

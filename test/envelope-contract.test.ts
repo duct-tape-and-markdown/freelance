@@ -109,10 +109,9 @@ describe("CLI error envelope — wire-level contract", () => {
   let tmpDir: string;
 
   // Build a project-shaped scaffold: `.freelance/` with a minimal
-  // graph so `composeRuntime` resolves a source root. Without this,
-  // every verb that instantiates the runtime fails with INTERNAL
-  // (MEMORY_UNRESOLVED_SOURCE_ROOT on memory verbs) before it ever
-  // reaches the code we're trying to probe.
+  // graph, so the cases below have a graph to start and memory verbs
+  // resolve a source root (they answer MEMORY_UNRESOLVED_SOURCE_ROOT
+  // without one, before reaching the code we're trying to probe).
   beforeEach(() => {
     tmpDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "envelope-contract-")));
     const freelanceDir = path.join(tmpDir, ".freelance");
