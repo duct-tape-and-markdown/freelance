@@ -29,8 +29,10 @@ function parseContextJson(raw: string): Record<string, unknown> {
   // spread into index keys ("0", "1", …); a number or null would be
   // dropped without a word.
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    const got =
+      parsed === null ? "null" : Array.isArray(parsed) ? "an array" : `a ${typeof parsed}`;
     throw new EngineError(
-      `--context must be a JSON object of key/value pairs; got ${raw}`,
+      `--context must be a JSON object of key/value pairs; got ${got}`,
       EC.INVALID_CONTEXT_JSON,
     );
   }

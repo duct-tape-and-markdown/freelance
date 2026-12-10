@@ -19,8 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A malformed command line answers the error envelope and exit 5.**
   An unknown option, an option missing its value, a value outside an
   option's choices, an unknown verb, a missing or excess argument, and a
-  command group run with no verb used to print one line on stderr and
-  exit 1, the code the catalog reserves for an internal failure. They
+  command group run with no verb printed to stderr and exited 1, the code
+  the catalog reserves for an internal failure. They
   now answer `INVALID_FLAG_VALUE` on stdout with exit 5, like every
   other invalid input. A script that tested for exit 1 on a usage error
   needs exit 5. `--help` and `--version` still exit 0.
@@ -68,8 +68,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `INVALID_CONTEXT_JSON`.
 
 - **`freelance sources hash` on a missing file answers `FILE_NOT_FOUND`.**
-  It answered `INTERNAL` with exit 1; it is now exit 4 with the path in
-  the message.
+  A missing file, a section of a missing file, or a directory answered
+  `INTERNAL` with exit 1; they now answer `FILE_NOT_FOUND` with exit 4.
 
 - **CI `arethetypeswrong` step no longer crashes on every PR.** attw keeps
   only the last fflate `Gunzip` chunk when decompressing the package

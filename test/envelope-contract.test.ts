@@ -184,8 +184,8 @@ describe("CLI error envelope — wire-level contract", () => {
     ["a number", "5"],
     ["null", "null"],
   ])("INVALID_CONTEXT_JSON — start --context given %s", (_label, payload) => {
-    // Context is a key/value map. An array or string used to be spread
-    // into index keys and a number or null dropped silently.
+    // Context is a key/value map: anything else is refused, and no
+    // traversal starts.
     const result = runCli(["start", "--context", payload, "valid-simple"], tmpDir);
     assertEnvelope(result, "INVALID_CONTEXT_JSON");
     const status = JSON.parse(runCli(["status"], tmpDir).stdout);
@@ -198,8 +198,12 @@ describe("CLI error envelope — wire-level contract", () => {
     assertEnvelope(result, "INVALID_CONTEXT_JSON");
   });
 
-  it("FILE_NOT_FOUND — freelance sources hash <missing-file>", () => {
-    const result = runCli(["sources", "hash", "nope.md"], tmpDir);
+  it.each([
+    ["a missing file", "nope.md"],
+    ["a section of a missing file", "nope.md:Intro"],
+    ["a directory", "."],
+  ])("FILE_NOT_FOUND — freelance sources hash given %s", (_label, source) => {
+    const result = runCli(["sources", "hash", source], tmpDir);
     assertEnvelope(result, "FILE_NOT_FOUND");
   });
 
@@ -215,6 +219,7 @@ describe("CLI error envelope — wire-level contract", () => {
     ["missing required argument", ["completion"]],
     ["excess argument on a nested verb", ["memory", "status", "extra"]],
     ["command group with no verb", ["memory"]],
+    ["help for an unknown verb", ["help", "nosuchverb"]],
   ])("INVALID_FLAG_VALUE — usage error: %s", (_label, args) => {
     const result = runCli(args, tmpDir);
     assertEnvelope(result, "INVALID_FLAG_VALUE");

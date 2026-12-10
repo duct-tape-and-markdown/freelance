@@ -81,11 +81,11 @@ program
   // `--version` arrive here with exit code 0 and fall through to the exit.
   .exitOverride((err) => {
     if (err.exitCode === 0) return;
-    // `commander.help`: a command group was invoked with no verb, and
-    // commander has printed the group's help to stderr.
+    // `commander.help`: no verb ran (a group with no verb, `help
+    // <unknown>`), and commander has printed help to stderr instead.
     const message =
       err.code === "commander.help"
-        ? "No command given. Run `freelance --help` for the list."
+        ? "No verb ran; commander printed the help for the command given."
         : err.message.replace(/^error: /, "");
     throw new EngineError(message, EC.INVALID_FLAG_VALUE);
   })
