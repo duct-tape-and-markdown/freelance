@@ -281,6 +281,38 @@ describe("memory prune (content-reachability)", () => {
     });
   });
 
+  describe("a stored path that is a directory at a keep ref", () => {
+    it("still credits the blobs read after it", () => {
+      fs.mkdirSync(path.join(dir, "notes"));
+      fs.writeFileSync(path.join(dir, "notes", "x.md"), "notes");
+      fs.writeFileSync(path.join(dir, "a.ts"), "v1");
+      fs.writeFileSync(path.join(dir, "b.ts"), "b");
+      commitAll(dir, "v1");
+      const [first] = store.emit([
+        { content: "b claim", entities: ["B"], sources: ["b.ts"] },
+      ]).propositions;
+      // A row naming `notes`, which main holds as a directory, read
+      // before `a.ts` in the same batch.
+      const db = openDatabase(dbPath);
+      db.prepare(
+        "INSERT INTO proposition_sources (proposition_id, file_path, content_hash) VALUES (?, ?, ?)",
+      ).run(first.id, "notes", "0000000000000000");
+      db.close();
+      store.emit([{ content: "a claim", entities: ["A"], sources: ["a.ts"] }]);
+      // The working tree moves on; v1 of a.ts stays live only at main.
+      fs.writeFileSync(path.join(dir, "a.ts"), "v2");
+
+      const result = store.prune({ keep: ["main"] });
+
+      expect(result.propositions_hard_deleted).toBe(0);
+      expect(
+        readPropSources(dbPath)
+          .map((r) => r.file_path)
+          .sort(),
+      ).toEqual(["a.ts", "b.ts"]);
+    });
+  });
+
   describe("atomicity", () => {
     it("commits all victim deletes in a single transaction", () => {
       // Build a state where two rows should be pruned. If prune ran

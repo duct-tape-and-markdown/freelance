@@ -81,6 +81,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the override applies. See decisions log § "`arethetypeswrong` runs from
   a pinned local install".
 
+- **`memory prune` no longer deletes live rows after a path that is a
+  directory at a `--keep` ref.** Its batched `git cat-file` reader took
+  every object but a blob to have no payload, so a tree in the batch put
+  it out of step and every path read after it looked absent at that ref.
+  Prune then deleted those rows, and their propositions when no other
+  source held them. The reader now steps over every payload, and a
+  response it cannot parse stops the prune instead of reading as absent.
+
 - **`memory prune` no longer deletes rows that are live at a `--keep`
   ref when a file is stored under two spellings.** `memory emit` stored a
   relative source path exactly as written, so `src/a.ts` and `./src/a.ts`

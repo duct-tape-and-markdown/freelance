@@ -65,12 +65,15 @@ export function resolveGitTopLevel(cwd: string): string | null {
  * specs; stdin feeds `<ref>:<path>` lines, stdout streams responses.
  * Output format per spec (binary-safe):
  *
- *   "<oid> blob <size>\n<bytes>\n"   when the blob exists
- *   "<spec> missing\n"               when the ref doesn't have that path
+ *   "<oid> <type> <size>\n<bytes>\n"   when the ref has an object there
+ *   "<spec> missing\n"                 when it doesn't (also "ambiguous")
  *
- * Non-existent paths, submodule gitlinks, and trees at the requested
- * path all come back as `missing`. The caller doesn't need to
- * distinguish — anything that doesn't yield bytes is "not present".
+ * Every object carries its payload, a tree at a directory path included,
+ * so the reader steps over the payload whatever the type and keeps the
+ * bytes of blobs only. Anything that is not a blob reads as null: "not
+ * present". A response the reader cannot parse throws, because losing
+ * its place would read every later spec as not present, and prune
+ * deletes what is not present.
  */
 export function readBlobsAtRefs(cwd: string, specs: string[]): Map<string, Buffer | null> {
   const out = new Map<string, Buffer | null>();
@@ -106,29 +109,20 @@ export function readBlobsAtRefs(cwd: string, specs: string[]): Map<string, Buffe
   let offset = 0;
   for (const spec of specs) {
     const nl = buf.indexOf(0x0a, offset);
-    if (nl < 0) {
-      out.set(spec, null);
-      continue;
-    }
+    if (nl < 0) throw new Error(`git cat-file --batch ended before answering ${spec}`);
     const header = buf.subarray(offset, nl).toString("utf-8");
     offset = nl + 1;
-    if (header.endsWith(" missing")) {
+    if (header.endsWith(" missing") || header.endsWith(" ambiguous")) {
       out.set(spec, null);
       continue;
     }
-    const parts = header.split(" ");
-    if (parts.length !== 3 || parts[1] !== "blob") {
-      out.set(spec, null);
-      continue;
+    const [, type, sizeText, extra] = header.split(" ");
+    const size = Number(sizeText);
+    if (extra !== undefined || !Number.isSafeInteger(size) || size < 0) {
+      throw new Error(`git cat-file --batch answered ${spec} with an unreadable header: ${header}`);
     }
-    const size = Number.parseInt(parts[2], 10);
-    if (!Number.isFinite(size) || size < 0) {
-      out.set(spec, null);
-      continue;
-    }
-    const payload = buf.subarray(offset, offset + size);
+    out.set(spec, type === "blob" ? Buffer.from(buf.subarray(offset, offset + size)) : null);
     offset += size + 1;
-    out.set(spec, Buffer.from(payload));
   }
   return out;
 }
