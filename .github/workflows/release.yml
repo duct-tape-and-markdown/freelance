@@ -33,7 +33,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-          cache: npm
+          # No dependency cache: a cache other workflows can write would feed
+          # the job that publishes.
           registry-url: https://registry.npmjs.org
 
       # Trusted publishing needs npm 11.5.1 or later; an older npm falls back

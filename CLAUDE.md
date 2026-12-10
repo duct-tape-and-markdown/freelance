@@ -47,7 +47,7 @@ The test: could a contributor refactoring a sibling file violate the invariant w
 
 ## Releases
 
-npm publishing is **CI-driven by a tag push**: pushing `v<version>` runs `.github/workflows/release.yml`, which gates the tree, publishes through npm trusted publishing (OIDC, no token; provenance attached), installs the published version from the registry and runs it, then creates the GitHub Release from the version's `CHANGELOG.md` section (`scripts/changelog-section.mjs`). Do NOT `npm publish` from a local machine: npm accepts only the workflow's OIDC identity for this package. The cut is done when the release run is green.
+npm publishing is **CI-driven by a tag push**: pushing `v<version>` runs `.github/workflows/release.yml`, which gates the tree, publishes through npm trusted publishing (OIDC, no token; provenance attached), installs the published version from the registry and runs it, then creates the GitHub Release from the version's `CHANGELOG.md` section (`scripts/changelog-section.mjs`). Do NOT `npm publish` from a local machine: a local publish carries no provenance and skips the gate and the registry smoke. The cut is done when the release run is green.
 
 Flow for a release (e.g. 1.3.2 → 1.3.3):
 

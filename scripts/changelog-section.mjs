@@ -19,7 +19,7 @@ export function changelogSection(text, version) {
   const start = lines.findIndex((line) => line.startsWith(`## [${version}]`));
   if (start === -1) return null;
   const rest = lines.slice(start + 1);
-  const end = rest.findIndex((line) => line.startsWith("## ") || /^\[[^\]]+\]: /.test(line));
+  const end = rest.findIndex((line) => line.startsWith("## "));
   const body = (end === -1 ? rest : rest.slice(0, end)).join("\n").trim();
   return body === "" ? null : body;
 }
