@@ -1,13 +1,13 @@
 /**
- * freelance-mcp — library entry point.
+ * @dtmd/freelance — library entry point.
  *
  * Convenience re-exports for programmatic consumers. Importing this module
  * has no side effects — no CLI is launched.
  *
  * Public subpath exports (see package.json#exports):
  *
- *   freelance-mcp          → this file (engine + persistence)
- *   freelance-mcp/core     → engine + schema only, no persistence
+ *   @dtmd/freelance        → this file (engine + persistence)
+ *   @dtmd/freelance/core   → engine + schema only, no persistence
  */
 
 export type { NodeInput, ValidatedGraph } from "./core/index.js";

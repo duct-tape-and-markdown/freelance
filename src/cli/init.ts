@@ -90,7 +90,7 @@ This project uses Freelance for workflow enforcement. Run \`freelance status\` t
 
 // --- Enforcement hooks ---
 
-const SESSION_START_COMMAND = "npx -y freelance-mcp@latest status";
+const SESSION_START_COMMAND = "npx -y @dtmd/freelance@latest status";
 const PROMPT_SUBMIT_COMMAND =
   "echo '**IMPORTANT** - Workflows may apply. Run `freelance status` to see loaded graphs, match the user'\"'\"'s task to one, and `freelance start <graphId>` before doing other work.'";
 // PROMPT_SUBMIT_MARKER above must be a substring of this command for
@@ -110,15 +110,18 @@ interface ClaudeSettings {
   [key: string]: unknown;
 }
 
-function hasFreelanceHook(entries: HookEntry[] | undefined, marker: string): boolean {
+function hasFreelanceHook(entries: HookEntry[] | undefined, markers: string[]): boolean {
   if (!entries) return false;
-  return JSON.stringify(entries).includes(marker);
+  const text = JSON.stringify(entries);
+  return markers.some((marker) => text.includes(marker));
 }
 
 // Distinctive enough to survive neighboring hook entries that
 // merely mention "freelance" — we want to dedupe our own hook, not
 // any hook that touches a freelance subcommand.
-const SESSION_START_MARKER = "freelance-mcp@latest status";
+// The second marker matches the hook init wrote before the package became
+// `@dtmd/freelance`; that hook still runs, so re-init must not add another.
+const SESSION_START_MARKERS = ["@dtmd/freelance@latest status", "freelance-mcp@latest status"];
 const PROMPT_SUBMIT_MARKER = "freelance start <graphId>";
 
 // Which hook entries are not yet present in `.claude/settings.json`.
@@ -131,10 +134,10 @@ function pendingHooks(): string[] {
     : {};
 
   const pending: string[] = [];
-  if (!hasFreelanceHook(settings.hooks?.SessionStart, SESSION_START_MARKER)) {
+  if (!hasFreelanceHook(settings.hooks?.SessionStart, SESSION_START_MARKERS)) {
     pending.push("SessionStart");
   }
-  if (!hasFreelanceHook(settings.hooks?.UserPromptSubmit, PROMPT_SUBMIT_MARKER)) {
+  if (!hasFreelanceHook(settings.hooks?.UserPromptSubmit, [PROMPT_SUBMIT_MARKER])) {
     pending.push("UserPromptSubmit");
   }
   return pending;
@@ -148,7 +151,7 @@ function writeHooks(): { path: string; wrote: string[] } | null {
   const wrote: string[] = [];
 
   // SessionStart — lightweight, shows active traversals.
-  if (!hasFreelanceHook(settings.hooks.SessionStart, SESSION_START_MARKER)) {
+  if (!hasFreelanceHook(settings.hooks.SessionStart, SESSION_START_MARKERS)) {
     if (!settings.hooks.SessionStart) settings.hooks.SessionStart = [];
     settings.hooks.SessionStart.push({
       matcher: "",
@@ -157,7 +160,7 @@ function writeHooks(): { path: string; wrote: string[] } | null {
     wrote.push("SessionStart");
   }
 
-  if (!hasFreelanceHook(settings.hooks.UserPromptSubmit, PROMPT_SUBMIT_MARKER)) {
+  if (!hasFreelanceHook(settings.hooks.UserPromptSubmit, [PROMPT_SUBMIT_MARKER])) {
     if (!settings.hooks.UserPromptSubmit) settings.hooks.UserPromptSubmit = [];
     settings.hooks.UserPromptSubmit.push({
       matcher: "",

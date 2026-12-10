@@ -2,17 +2,17 @@
 
 ## Reporting a vulnerability
 
-If you've found a security issue in `freelance-mcp`, please report it **privately** — do not open a public GitHub issue.
+If you've found a security issue in `@dtmd/freelance`, please report it **privately** — do not open a public GitHub issue.
 
 Use GitHub's [private security advisory](https://github.com/duct-tape-and-markdown/freelance/security/advisories/new) feature to submit a report. You'll get an acknowledgment within a few business days.
 
 ## Scope
 
-`freelance-mcp` is a CLI-only package. There is no long-running server and no MCP/stdio transport — that surface was removed in #121 (see `docs/decisions.md` § "MCP server and tool surface deleted"). The npm package name is historical; the binary is `freelance`.
+`@dtmd/freelance` is a CLI-only package. There is no long-running server and no MCP/stdio transport — that surface was removed in #121 (see `docs/decisions.md` § "MCP server and tool surface deleted"). The npm package name is historical; the binary is `freelance`.
 
 In scope:
 
-- The `freelance-mcp` npm package and its published binaries
+- The `@dtmd/freelance` npm package (formerly `freelance-mcp`) and its published binaries
 - The `freelance` CLI verbs and their JSON wire format
 - Graph loading, expression evaluation, and source-binding validation
 - `onEnter` hook resolution and execution (path restrictions, the `FREELANCE_HOOKS_ALLOW_SCRIPTS` trust gate)

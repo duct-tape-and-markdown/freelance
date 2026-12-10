@@ -87,16 +87,19 @@ const postCompactNudge =
 
 const missingCliNudge = (pv) =>
   `Freelance plugin v${pv} is loaded but the \`freelance\` CLI is not on ` +
-  `PATH. Run \`npm install -g freelance-mcp@${pv}\` to install, then ` +
+  `PATH. Run \`npm install -g @dtmd/freelance@${pv}\` to install, then ` +
   "`freelance status` to begin. For one-off use without a global install, " +
-  `\`npx -y freelance-mcp@${pv} <verb>\` works for every verb the skill ` +
+  `\`npx -y @dtmd/freelance@${pv} <verb>\` works for every verb the skill ` +
   "describes.";
 
 const staleCliNudge = (cv, pv) =>
   `Freelance plugin is v${pv} but installed CLI is v${cv}. The skill ` +
   "may reference verbs or flags your CLI doesn't have yet. Run " +
-  `\`npm install -g freelance-mcp@${pv}\` to sync. Meanwhile ` +
-  `\`npx -y freelance-mcp@${pv} <verb>\` is safe.`;
+  `\`npm uninstall -g freelance-mcp && npm install -g @dtmd/freelance@${pv}\` ` +
+  "to sync (the package was renamed from `freelance-mcp`, whose `freelance` " +
+  "binary blocks the new install until it is removed; the uninstall is a " +
+  "no-op if it is already gone). Meanwhile " +
+  `\`npx -y @dtmd/freelance@${pv} <verb>\` is safe.`;
 
 let message;
 

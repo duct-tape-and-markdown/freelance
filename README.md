@@ -16,7 +16,7 @@ There is no server and no daemon. Every verb is a short-lived process that reads
 ## Try it in two minutes
 
 ```bash
-npm install -g freelance-mcp    # Node 22.12 or newer; the binary is `freelance`
+npm install -g @dtmd/freelance    # Node 22.12 or newer; the binary is `freelance`
 mkdir -p .freelance
 ```
 
@@ -104,7 +104,7 @@ The agent drives workflows through shell-out calls (`freelance status`, `freelan
 ### Other agents (Cursor, Windsurf, Cline)
 
 ```bash
-npm install -g freelance-mcp
+npm install -g @dtmd/freelance
 cd /path/to/your/project
 freelance init
 ```
@@ -346,9 +346,9 @@ To move the database or turn memory off, set `memory.dir` or `memory.enabled: fa
 
 ## Status
 
-The latest release is 1.4.1. `main` carries fixes that are not yet published, listed under Unreleased in [`CHANGELOG.md`](CHANGELOG.md).
+The latest release is 1.5.1. `main` carries fixes that are not yet published, listed under Unreleased in [`CHANGELOG.md`](CHANGELOG.md).
 
-The npm package is named `freelance-mcp` for historical reasons: releases before 1.4 shipped an MCP server. The package is now CLI-only and the binary is `freelance`.
+Releases up to 1.5.0 were published as `freelance-mcp`, which is now deprecated. To move an existing install, run `npm uninstall -g freelance-mcp && npm install -g @dtmd/freelance`: both packages provide the `freelance` binary, so npm refuses the new install while the old one is present.
 
 ## License
 
