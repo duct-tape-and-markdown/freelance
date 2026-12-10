@@ -109,6 +109,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the SQLite handle happens anyway. Codified in `docs/decisions.md` §
   "Memory directory creation lives in `buildMemoryStore`".
 
+- **Shell completions match the CLI.** The bash, zsh and fish scripts
+  still offered `mcp`, `daemon`, `memory-register`, `memory register`,
+  `memory end`, `--json` and `--no-color`, none of which exist since 1.4,
+  and lacked `meta`, `catalog`, `memory prune` and `memory reset`. They
+  now list the current verbs, and a test compares each script with the
+  commander program. `freelance completion <shell>` also failed with
+  `COMPLETION_NOT_FOUND` when the package was installed under a path
+  containing a space, because the script path was taken from a URL
+  without decoding it.
+
 ### Changed
 
 - **`memory search` default page size is now 50 (was 20) (#316).** With no
