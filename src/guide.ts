@@ -544,7 +544,7 @@ Every traversal-state response includes meta when set:
 - \`freelance inspect\` — meta at the top level of the response
 - \`freelance advance\` — meta at the top level of the response
 
-For ambient lookup ("which traversal is DEV-1234?"), call \`freelance status\` and read tags off the entries — Freelance does not provide a server-side filter because the discovery payload is already shaped for the agent to reason over.
+For ambient lookup ("which traversal is DEV-1234?"), call \`freelance status --filter externalKey=DEV-1234\`, which keeps only traversals whose meta matches every pair given, or read tags off the unfiltered entries.
 
 ## What meta is NOT
 
@@ -581,7 +581,7 @@ Read source files, extract atomic claims, and write them to the graph.
 
 **Shape:** three-node loop — \`exploring\` (read source files, delta-check against prior knowledge), \`compiling\` (extract atomic claims, plan entities, emit), \`evaluating\` (check coverage, loop or terminate). onEnter hooks pre-populate entity vocabulary and per-file prior knowledge, so the agent never burns a turn on setup.
 
-**Warm start:** pass \`initialContext: { query, filesReadPaths: [...] }\` to \`freelance start\` so prior knowledge is available on first arrival.
+**Warm start:** pass \`--context '{"query": "...", "filesReadPaths": [...]}'\` to \`freelance start\` so prior knowledge is available on first arrival.
 
 ## memory:recall
 
@@ -597,7 +597,7 @@ The proposition rubric (atomicity, independence test, relationship exception) an
 
 ## User-authored graphs can also use memory tools
 
-The \`memory_emit\` / \`freelance memory prune\` gate only checks that *some* traversal is active — not specifically one of the sealed workflows. If you author your own graph that writes to memory, carry your own authoring guidance in your node instructions (or reuse the sealed workflow's via a subgraph push).`,
+The \`freelance memory emit\` / \`freelance memory prune\` gate only checks that *some* traversal is active — not specifically one of the sealed workflows. If you author your own graph that writes to memory, carry your own authoring guidance in your node instructions (or reuse the sealed workflow's via a subgraph push).`,
 
   "anti-patterns": `# Anti-Patterns
 

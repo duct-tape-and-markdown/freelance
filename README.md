@@ -224,7 +224,7 @@ Freelance uses two config files in `.freelance/`, both with the same schema:
 | `config.yml` | Team-shared settings | Yes |
 | `config.local.yml` | Machine-specific overrides (plugin hooks) | No (gitignored) |
 
-General precedence: **CLI flags > env vars > config.local.yml > config.yml > defaults**. Only `workflows` has a flag or an environment variable; the other fields are set in the config files. Per-field surface:
+General precedence: **CLI flags > env vars > config.local.yml > config.yml > defaults**. Only `workflows` (and `sourceRoot`, on the `freelance sources` verbs) has a flag; the other fields are set in the config files. Per-field surface:
 
 | Field | CLI flag | Env var | `config.yml` | Notes |
 |---|---|---|---|---|

@@ -122,15 +122,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The README no longer documents flags that do not exist.** It listed
   `--memory`, `--no-memory`, `--memory-dir` and `--max-depth` as overrides
   for the matching config fields, and `--source-root` as a per-invocation
-  override on any verb. The first four left with the `mcp` and `daemon`
-  commands in 1.4 and are rejected as unknown options; `--source-root`
+  override on any verb. The first four were options of `freelance mcp`,
+  removed in 1.4, and are rejected as unknown options; `--source-root`
   exists on the `freelance sources` verbs only. The README, the guide, the
   `MEMORY_DISABLED` message and the `start --meta` help text (which named
   a `freelance traversals find` verb the CLI does not have) now describe
   what the CLI accepts: those fields are set in `config.yml` or
   `config.local.yml`. A test checks every flag and verb the README, the
-  plugin README, the driving skill and the CLI's help text name against
-  the commander program.
+  plugin README, the driving skill, the guide and the CLI's help text
+  name against the commander program, per verb.
 
 ### Changed
 

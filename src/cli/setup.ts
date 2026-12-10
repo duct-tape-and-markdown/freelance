@@ -261,7 +261,7 @@ export function createMemoryStore(opts: CliSetupOptions): {
   const memConfig = resolveMemoryConfig(setup.graphsDirs, {}, setup.config);
   if (!memConfig) {
     throw new EngineError(
-      "Memory is disabled. Set memory.enabled: true in .freelance/config.yml or config.local.yml.",
+      "Memory is disabled. Set memory.enabled: true in a Freelance config file; `freelance config show` lists the files that apply and which one set it.",
       EC.MEMORY_DISABLED,
     );
   }

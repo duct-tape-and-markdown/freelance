@@ -8,7 +8,7 @@ description: |
   external systems can find this traversal by domain identity.
 startNode: start
 
-# Enforced at freelance_start: callers must pass meta.externalKey, or a start-node
+# Enforced at `freelance start`: callers must pass meta.externalKey, or a start-node
 # onEnter hook must set it. Delete this line if tagging should be optional.
 requiredMeta: [externalKey]
 

@@ -243,14 +243,14 @@ The CLI error envelope is `{ isError: true, error: { code, message, kind, recove
 
 No code emitted by the CLI or any library surface may be string-typed or absent from the catalog. A contract test (`test/envelope-contract.test.ts`) walks every throw site in `src/` and asserts the thrown code is a member of `ENGINE_ERROR_CODES`. Ad-hoc strings in error messages are fine; the `code` field is not freeform.
 
-Every `EngineErrorCode` entry carries two non-optional recovery fields, sourced from a sidecar `RECOVERY` table the `freelance catalog --json` verb emits verbatim:
+Every `EngineErrorCode` entry carries two non-optional recovery fields, sourced from a sidecar `RECOVERY` table the `freelance catalog` verb emits verbatim:
 
 - `recoveryVerb: string | null` — literal CLI the caller runs next (template-interpolated against root-level envelope fields; e.g. `"advance --traversal {traversalId}"`, `"{commandName} --confirm"`). `null` means no verb recovers this code — skill reports and stops.
 - `recoveryKind: "retry" | "fix-context" | "report" | "clear"` — classifier the skill branches on (transient retry vs operator-fixable context vs stop-and-report vs stale-state-clear).
 
 `EngineError.context` has two subfields distinguished by spread target: `context.hook` nests under `envelope.error.hook` (HOOK_* throws); `context.envelopeSlots` spreads at `envelope` root next to `isError` (carries the template interpolation values — `commandName`, `traversalId`, `candidates`, `graphId`, `graphDir`). Slot names are `{camelCase}` and match envelope root field names verbatim — no casing translation, skill substitutes by literal lookup.
 
-The CLI exposes the catalog via `freelance catalog --json` as the single source of truth. SKILL.md cites the command and the recovery pattern once; it does not restate per-code recovery prose.
+The CLI exposes the catalog via `freelance catalog` as the single source of truth. SKILL.md cites the command and the recovery pattern once; it does not restate per-code recovery prose.
 
 **What would break if reversed:** string-typed codes re-introduce pre-#118's typo-at-throw-site failure mode. Dropping `recoveryVerb` forces SKILL.md to restate per-code recovery prose that drifts silently. Collapsing `recoveryKind` into the verb (e.g. just emitting "no-op verb" for report-only codes) makes the skill parse the verb string to decide whether to retry — exactly the freeform-parsing antipattern the envelope is escaping. Spreading `envelopeSlots` into `error.*` instead of root hides the template fields under a layer the skill has to unwrap, and collides with future `error.*` field additions.
 

@@ -18,7 +18,7 @@ When iterating on a design (proposal, issue body, new mode/option, added column)
 
 Before declaring a feature done, walk the five dimensions — otherwise the first pass will miss adjacent surfaces and take multiple rounds to catch up. This is a prompt for Claude as much as a human reference.
 
-- **Agent journey.** What does the LLM see on discovery (e.g. `freelance_guide <topic>`), on successful use (response shape, suggested tools, next edges), and on recovery (blocked vs. structural error, recovery hint)? Trace it end-to-end.
+- **Agent journey.** What does the LLM see on discovery (e.g. `freelance guide <topic>`), on successful use (response shape, suggested tools, next edges), and on recovery (blocked vs. structural error, recovery hint)? Trace it end-to-end.
 - **Operator journey.** Human at the shell with `freelance <verb>`. JSON output is the wire format; does it parse cleanly under `jq`? What does a debugging operator see on disk under `.freelance/`?
 - **Adjacent-surface sweep.** Touch each relevant surface or consciously skip:
   - `docs/decisions.md` if the feature names a cross-file invariant.
@@ -135,7 +135,7 @@ Durable contracts surfaced across multiple features. If a new feature extends on
 - `src/evaluator.ts` — Expression evaluator for edge conditions and validations; exports `CONTEXT_PATH_PATTERN` + `resolveContextRef` for hook arg resolution
 - `src/loader.ts` — YAML graph loader with structural validation; threads `resolveGraphHooks` results into `ValidatedGraph.hookResolutions`
 - `src/hook-resolution.ts` — Load-time hook path resolver: classifies `onEnter[].call` as built-in name or local script path, stats scripts, merges into the `ValidatedGraph`
-- `src/compose.ts` — **Composition root.** Single `composeRuntime` factory that wires state backend → memory store → hook runner → traversal store and returns a `Runtime` with an idempotent `close()`. Also owns `buildMemoryStore` (shared with CLI memory commands) and `migrateLegacyLayout` (transparent `.state/` → flat layout migration). Both `src/server.ts` and `src/cli/setup.ts` call `composeRuntime`.
+- `src/compose.ts` — **Composition root.** Single `composeRuntime` factory that wires state backend → memory store → hook runner → traversal store and returns a `Runtime` with an idempotent `close()`. Also owns `buildMemoryStore` (shared with CLI memory commands) and `migrateLegacyLayout` (transparent `.state/` → flat layout migration). `src/cli/setup.ts` calls `composeRuntime`.
 - `src/engine/` — Core traversal engine, decomposed into focused modules:
   - `engine.ts` — Orchestrator (async `start`, async `advance` dispatch, reset, contextSet, inspect)
   - `gates.ts` — Pre-advance checks (wait blocking, return schema, validations, edge conditions)
@@ -149,7 +149,7 @@ Durable contracts surfaced across multiple features. If a new feature extends on
   - `helpers.ts` — Shared utilities (toNodeInfo, withGraphSources, buildAdvance* result builders)
 - `src/state/` — Stateless traversal store (JSON files on disk under `.freelance/traversals/`)
   - `traversal-store.ts` — Multi-traversal management, loads/saves state per operation; owns `setMeta` (merge semantics) and meta enrichment of `inspect` / `advance` / `list` responses
-  - `db.ts` — `StateStore` interface + JSON-directory and in-memory backends; `TraversalRecord` carries an optional `meta: Record<string,string>` of opaque caller-supplied lookup tags (Freelance never interprets them — see `freelance_guide meta`); the JSON backend creates its directory on the first write, never on open or read
+  - `db.ts` — `StateStore` interface + JSON-directory and in-memory backends; `TraversalRecord` carries an optional `meta: Record<string,string>` of opaque caller-supplied lookup tags (Freelance never interprets them — see `freelance guide meta`); the JSON backend creates its directory on the first write, never on open or read
 - `src/memory/` — Persistent knowledge graph (SQLite under `.freelance/memory/`)
   - `store.ts` — `MemoryStore` constructor takes an already-opened `Db` handle + required `sourceRoot` (I/O lives in `composeRuntime`). Memory is a single flat namespace — no collections. Proposition dedup hashes a normalized form of content (lowercase, whitespace collapse, trailing punctuation strip) so superficial variance doesn't create duplicates; source-file hashing uses the minimal `hashContent` in `sources.ts` where stricter normalization would mask real drift.
   - `db.ts` — `openDatabase` with schema compatibility check
@@ -184,4 +184,4 @@ Legacy `.freelance/.state/` layouts from pre-1.3 installs are auto-migrated on s
 Graph files use `.workflow.yaml` extension. See `test/fixtures/` for examples.
 See `src/schema/graph-schema.ts` for the full schema definition.
 
-Nodes support an optional `onEnter: [{ call, args }]` list of hooks that fire on node arrival. See `freelance_guide onenter-hooks` for the full authoring guide, or `src/engine/hooks.ts` for the runner implementation.
+Nodes support an optional `onEnter: [{ call, args }]` list of hooks that fire on node arrival. See `freelance guide onenter-hooks` for the full authoring guide, or `src/engine/hooks.ts` for the runner implementation.
