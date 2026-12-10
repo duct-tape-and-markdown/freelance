@@ -60,7 +60,7 @@ Flow for a release (e.g. 1.3.2 → 1.3.3):
 
 ### After a release: the plugin nudge is the CLI update signal
 
-Post-MCP (#121), the plugin no longer launches a server — users run `freelance` from their shell. `plugins/freelance/hooks/nudge.mjs` reads `plugin.json#version` on SessionStart, probes `freelance --version`, and emits a `systemMessage` recommending `npm install -g @dtmd/freelance@<plugin-version>` when the CLI is missing or older than the plugin. Comparison is asymmetric — CLI ahead of plugin stays silent.
+Post-MCP (#121), the plugin no longer launches a server — users run `freelance` from their shell. `plugins/freelance/hooks/nudge.mjs` reads `plugin.json#version` on SessionStart, probes `freelance --version`, and emits a `systemMessage` recommending `npm install -g @dtmd/freelance@<plugin-version>` when the CLI is missing or older than the plugin. A CLI at 1.5.0 or older is the pre-rename `freelance-mcp`, which links the same binary, so for it the nudge prepends `npm uninstall -g freelance-mcp`. Comparison is asymmetric — CLI ahead of plugin stays silent.
 
 Practical consequence: every release via the flow above bumps `plugin.json` + `marketplace.json` (via `sync-plugin-version.mjs`), and that bump carries through `/plugin update` to become an install prompt in each user's next session. Plugin version is effectively the authoritative CLI version users should be on. This is the replacement for the pre-1.4 `.mcp.json` exact-pin mechanism.
 

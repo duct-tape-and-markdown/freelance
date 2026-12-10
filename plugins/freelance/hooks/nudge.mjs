@@ -92,13 +92,21 @@ const missingCliNudge = (pv) =>
   `\`npx -y @dtmd/freelance@${pv} <verb>\` works for every verb the skill ` +
   "describes.";
 
+// Releases through 1.5.0 shipped as `freelance-mcp`, which links the same
+// `freelance` binary and makes npm refuse the new package's global install
+// until it is removed. A CLI that old is the renamed package; anything newer
+// is `@dtmd/freelance`, so only the move names the uninstall.
+const LAST_UNSCOPED_RELEASE = "1.5.0";
+
+const installCommand = (cv, pv) =>
+  cliOlderThanPlugin(LAST_UNSCOPED_RELEASE, cv)
+    ? `npm install -g @dtmd/freelance@${pv}`
+    : `npm uninstall -g freelance-mcp && npm install -g @dtmd/freelance@${pv}`;
+
 const staleCliNudge = (cv, pv) =>
   `Freelance plugin is v${pv} but installed CLI is v${cv}. The skill ` +
   "may reference verbs or flags your CLI doesn't have yet. Run " +
-  `\`npm uninstall -g freelance-mcp && npm install -g @dtmd/freelance@${pv}\` ` +
-  "to sync (the package was renamed from `freelance-mcp`, whose `freelance` " +
-  "binary blocks the new install until it is removed; the uninstall is a " +
-  "no-op if it is already gone). Meanwhile " +
+  `\`${installCommand(cv, pv)}\` to sync. Meanwhile ` +
   `\`npx -y @dtmd/freelance@${pv} <verb>\` is safe.`;
 
 let message;

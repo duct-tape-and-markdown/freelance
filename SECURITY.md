@@ -8,7 +8,7 @@ Use GitHub's [private security advisory](https://github.com/duct-tape-and-markdo
 
 ## Scope
 
-`@dtmd/freelance` is a CLI-only package. There is no long-running server and no MCP/stdio transport — that surface was removed in #121 (see `docs/decisions.md` § "MCP server and tool surface deleted"). The npm package name is historical; the binary is `freelance`.
+`@dtmd/freelance` is a CLI-only package. There is no long-running server and no MCP/stdio transport — that surface was removed in #121 (see `docs/decisions.md` § "MCP server and tool surface deleted"). The binary is `freelance`.
 
 In scope:
 
