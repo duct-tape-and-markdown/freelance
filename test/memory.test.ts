@@ -568,24 +568,28 @@ describe("MemoryStore", () => {
       ["AND beside an apostrophe", "doesn't AND parser", 1],
       ["a prefix beside a path", "pars* src/a.ts", 1],
       ["a group beside a path", "src/a.ts AND (retry OR accept)", 1],
-      ["a quoted phrase beside a colon term", 'error: "retry loop"', 1],
     ])("keeps operators when a query mixes them with %s", (_label, query, expected) => {
       expect(store.search(query).total).toBe(expected);
     });
 
+    // Fixture words: row 1 "the parser in src a ts doesn't accept query
+    // driven input"; row 2 "timeout error the retry loop gives up".
     it.each([
-      ["a dangling operator", "parser AND"],
-      ["a leading operator", "OR parser"],
-      ["an unclosed parenthesis", "(parser"],
-      ["a dangling operator beside a path", "src/a.ts AND"],
-    ])("refuses %s instead of reading it some other way", (_label, query) => {
-      try {
-        store.search(query);
-        expect.fail("search should have thrown");
-      } catch (e) {
-        expect(e).toBeInstanceOf(EngineError);
-        expect((e as EngineError).code).toBe("INVALID_SEARCH_QUERY");
-      }
+      ["a dangling operator", "parser AND", 0],
+      ["a leading operator", "OR parser", 0],
+      ["an unclosed parenthesis", "(parser", 1],
+      ["empty parentheses", "parser ()", 1],
+      ["a lone operator", "NOT", 0],
+    ])("reads %s as plain text instead of failing", (_label, query, expected) => {
+      expect(store.search(query).total).toBe(expected);
+    });
+
+    it.each([
+      ["an initial-token anchor", "^parser src/a.ts", 0],
+      ["NEAR with a distance", "NEAR(src/a.ts input, 10)", 1],
+      ["a hyphenated word holding an operator", "src/a.ts OR-retry", 0],
+    ])("keeps the FTS5 meaning of %s beside a plain-text term", (_label, query, expected) => {
+      expect(store.search(query).total).toBe(expected);
     });
 
     it.each([

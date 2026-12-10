@@ -196,7 +196,7 @@ Read (available anytime):
 | `freelance memory inspect <entity>` | Full entity details with propositions, neighbors, and deduped source files. Paginates via `--limit`/`--offset`; `--shape minimal\|full` (default `full`) trims per-proposition source details when size matters |
 | `freelance memory by-source <file>` | All propositions derived from a specific source file (paginated via `--limit`/`--offset`) |
 | `freelance memory related <entity>` | Entity graph navigation — co-occurring entities with connection strength (paginated via `--limit`/`--offset`) |
-| `freelance memory search <query>` | Full-text search across proposition content. FTS5 syntax works (quoted phrases, `prefix*`, AND / OR / NOT, parentheses); a term such as `src/a.ts` or `what's` is matched as the text it holds. Operators that do not parse answer `INVALID_SEARCH_QUERY` |
+| `freelance memory search <query>` | Full-text search across proposition content. FTS5 syntax works (quoted phrases, `prefix*`, AND / OR / NOT, parentheses, NEAR); a term such as `src/a.ts` or `what's` is matched as the text it holds. A query whose operators do not parse is searched as plain words |
 | `freelance memory status` | Knowledge graph health: total, valid, stale counts |
 
 Recovery (available anytime):

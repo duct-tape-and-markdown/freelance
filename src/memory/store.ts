@@ -113,48 +113,46 @@ function hashPropContent(content: string): string {
 // carries a different code and must not be read as a malformed query.
 const SQLITE_ERROR = 1;
 
-/** FTS5's message when it cannot parse `expression`, or null when it can. */
-function ftsRejection(db: Db, expression: string): string | null {
+function ftsAccepts(db: Db, expression: string): boolean {
   try {
     db.prepare("SELECT 1 FROM propositions_fts WHERE propositions_fts MATCH ? LIMIT 1").get(
       expression,
     );
-    return null;
+    return true;
   } catch (e) {
-    if ((e as { errcode?: unknown }).errcode === SQLITE_ERROR) {
-      return e instanceof Error ? e.message : String(e);
-    }
+    if ((e as { errcode?: unknown }).errcode === SQLITE_ERROR) return false;
     throw e;
   }
 }
 
-// A word FTS5 reads as a plain term, with an optional prefix `*`.
-const BAREWORD = /^[\p{L}\p{N}_\u0080-\u{10FFFF}]+\*?$/u;
-// Barewords joined by hyphens: `query-driven`.
+// A word FTS5 reads as a plain term: an optional initial-token `^`, then
+// word characters, then an optional prefix `*`.
+const BAREWORD = /^\^?[\p{L}\p{N}_\u0080-\u{10FFFF}]+\*?$/u;
+// Words joined by hyphens: `query-driven`.
 const HYPHENATED = /^[\p{L}\p{N}_]+(?:-[\p{L}\p{N}_]+)+$/u;
-const OPERATORS = new Set(["AND", "OR", "NOT"]);
-// A quoted FTS5 string (`""` escapes a quote), a parenthesis, or a run
-// of anything else up to whitespace or a parenthesis.
+// FTS5 operators and punctuation kept as they are when a query is rewritten.
+const SYNTAX = new Set(["AND", "OR", "NOT", "(", ")", ",", "+"]);
 const QUOTED = /^"(?:[^"]|"")*"\*?$/u;
-const TOKEN = /"(?:[^"]|"")*"\*?|[()]|[^\s()]+/gu;
+// A quoted FTS5 string (`""` escapes a quote), one of `(`, `)` or `,`,
+// or a run of anything else up to whitespace or one of those.
+const TOKEN = /"(?:[^"]|"")*"\*?|[(),]|[^\s(),]+/gu;
 const HAS_WORD = /[\p{L}\p{N}]/u;
 
+const quote = (text: string): string => `"${text.replaceAll('"', '""')}"`;
+
 /**
- * Rewrite a query token by token: quoted strings, parentheses and the
- * AND / OR / NOT operators keep their FTS5 meaning; a hyphenated word
- * reads as its words; any other term FTS5 would parse as syntax
- * (`src/a.ts`, `what's`, `error:`) becomes a quoted string.
+ * Quote each term FTS5 would read as syntax (`src/a.ts`, `what's`,
+ * `error:`), keeping quoted strings, operators, parentheses, `^`, `+`,
+ * NEAR's comma and prefix `*` as they are. A hyphenated word becomes its
+ * words, never an operator (`OR-retry`).
  */
 function quoteNonWords(query: string): string {
   return (query.match(TOKEN) ?? [])
     .map((token) => {
-      if (QUOTED.test(token)) return token;
-      if (token === "(" || token === ")" || OPERATORS.has(token)) return token;
-      if (BAREWORD.test(token)) return token;
-      if (HYPHENATED.test(token)) return token.replaceAll("-", " ");
+      if (SYNTAX.has(token) || QUOTED.test(token) || BAREWORD.test(token)) return token;
+      if (HYPHENATED.test(token)) return token.split("-").map(quote).join(" ");
       const prefix = token.endsWith("*") ? "*" : "";
-      const body = prefix ? token.slice(0, -1) : token;
-      return `"${body.replaceAll('"', '""')}"${prefix}`;
+      return quote(prefix ? token.slice(0, -1) : token) + prefix;
     })
     .join(" ");
 }
@@ -163,28 +161,27 @@ function quoteNonWords(query: string): string {
  * The FTS5 MATCH expression for a search query, or null when the query
  * holds no word to match.
  *
- * Queries take FTS5 syntax: quoted phrases, prefix `*`, AND / OR / NOT
- * and parentheses. A term FTS5 would read as syntax is matched as the
+ * Queries take FTS5 syntax: quoted phrases, prefix `*`, AND / OR / NOT,
+ * parentheses, NEAR. A term FTS5 would read as syntax is matched as the
  * text it holds, so `src/a.ts` or `what's` searches for those words and
- * `parser NOT src/legacy.ts` still excludes the second term. A query
- * whose operators do not parse (`parser AND`, an unclosed parenthesis)
- * is refused with `INVALID_SEARCH_QUERY` rather than read some other way.
+ * `parser NOT src/legacy.ts` excludes the second term. A query whose
+ * operators do not parse even then (`OR gates`, `parser AND`, an
+ * unclosed parenthesis) is plain text: every term is matched as a word,
+ * operators included. Search text often comes from a workflow's context
+ * through the `memory_search` hook, and refusing it would block the
+ * traversal.
  */
 function ftsMatchExpression(db: Db, query: string): string | null {
   if (!HAS_WORD.test(query)) return null;
-  // A query FTS5 parses as written keeps every FTS5 form, column
-  // filters and NEAR included, once hyphenated words read as words.
-  const asWritten = query.replace(/(?<!["])\b(\w+)-(\w+)\b(?!["])/g, "$1 $2");
-  if (ftsRejection(db, asWritten) === null) return asWritten;
-  const expression = quoteNonWords(query);
-  const rejection = ftsRejection(db, expression);
-  if (rejection !== null) {
-    throw new EngineError(
-      `Search query does not parse: ${rejection}. Operators (AND, OR, NOT) need a term on each side and parentheses must close; quote the query to search for it as text.`,
-      EC.INVALID_SEARCH_QUERY,
-    );
+  const candidates = [
+    query,
+    quoteNonWords(query),
+    (query.match(/\S+/gu) ?? []).map(quote).join(" "),
+  ];
+  for (const expression of candidates) {
+    if (ftsAccepts(db, expression)) return expression;
   }
-  return expression;
+  return null;
 }
 
 export class MemoryStore {
