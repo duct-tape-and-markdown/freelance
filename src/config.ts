@@ -11,15 +11,15 @@
  *     use local over base
  *
  * Per-field CLI / env / config surface (see README.md for the full table):
- *   workflows        — CLI: --workflows (repeatable); env: FREELANCE_WORKFLOWS
- *   memory.enabled   — CLI: --memory / --no-memory
- *   memory.dir       — CLI: --memory-dir
- *   maxDepth         — CLI: --max-depth
+ *   workflows        — CLI: --workflows (repeatable); env: FREELANCE_WORKFLOWS_DIR
+ *   memory.enabled   — config-only
+ *   memory.dir       — config-only
+ *   maxDepth         — config-only
  *   hooks.timeoutMs  — config-only; no CLI flag or env var
- *   sourceRoot       — CLI: --source-root; computed from graphsDir otherwise
+ *   sourceRoot       — CLI: --source-root on the `sources` verbs; computed from graphsDir otherwise
  *
- * Callers in src/cli/program.ts and src/cli/setup.ts apply the CLI
- * overrides on top of the parsed file config. This module is purely
+ * Callers in src/cli/program.ts and src/cli/setup.ts apply `--workflows`
+ * and `--source-root` on top of the parsed file config. This module is purely
  * the file-layer loader and merger.
  */
 
@@ -96,7 +96,7 @@ export interface FreelanceConfig {
     maxValueBytes?: number;
     maxTotalBytes?: number;
   };
-  /** Max subgraph stack depth. CLI `--max-depth` overrides this. */
+  /** Max subgraph stack depth. */
   maxDepth?: number;
   /** Which files contributed to this config, in load order. */
   sources: string[];

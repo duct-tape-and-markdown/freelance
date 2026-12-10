@@ -1,5 +1,5 @@
 /**
- * `freelance catalog --json` — emit a static JSON view of the error
+ * `freelance catalog` — emit a static JSON view of the error
  * catalog alongside each code's exit-category mapping and recovery
  * instruction. Pure read-only: no store, no filesystem, no network.
  * The skill body consults this when it needs to teach recovery;
