@@ -28,6 +28,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`memory:compile` and `memory:recall` are startable again.** The sealed
+  memory workflows were injected by the MCP server, and the injection went
+  with it in 1.4: `freelance start memory:compile` answered
+  `GRAPH_NOT_FOUND`, `freelance status` did not list either workflow, and a
+  user workflow that subgraphed into one passed `freelance validate` and
+  then failed at the push. The CLI now merges both into the loaded graphs
+  whenever memory is enabled.
+
 - **`freelance memory prune --dry-run` no longer deletes.** The handler
   treated `--dry-run` as confirmation and ran the prune for real, answering
   `"dry_run": false`. Only `--confirm` on its own deletes now; `--dry-run`
