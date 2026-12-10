@@ -143,8 +143,9 @@ function assertSafeId(id: string): void {
 }
 
 class JsonDirectoryStateStore implements StateStore {
-  // Constructor is pure — directory creation happens in openStateStore
-  // so the class can be tested against an already-prepared directory.
+  // The directory is created by the first write, never by opening or
+  // reading: a read-only verb in a directory with no project must leave
+  // the directory as it found it.
   constructor(private dir: string) {}
 
   private fileFor(id: string): string {
@@ -217,6 +218,7 @@ class JsonDirectoryStateStore implements StateStore {
   private writeAtomic(record: TraversalRecord): void {
     const final = this.fileFor(record.id);
     const tmp = `${final}.tmp`;
+    fs.mkdirSync(this.dir, { recursive: true });
     fs.writeFileSync(tmp, JSON.stringify(record));
     fs.renameSync(tmp, final);
   }
@@ -234,14 +236,13 @@ class JsonDirectoryStateStore implements StateStore {
 
 /**
  * Open a traversal state store. Pass `":memory:"` for an ephemeral in-process
- * store, or a directory path for a persistent JSON-file store. Ensures the
- * target directory exists before returning — callers can treat the returned
- * store as ready-to-use.
+ * store, or a directory path for a persistent JSON-file store. The directory
+ * need not exist: a missing one reads as an empty store, and the first write
+ * creates it.
  */
 export function openStateStore(pathOrSentinel: string): StateStore {
   if (pathOrSentinel === ":memory:") {
     return new InMemoryStateStore();
   }
-  fs.mkdirSync(pathOrSentinel, { recursive: true });
   return new JsonDirectoryStateStore(pathOrSentinel);
 }

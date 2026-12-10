@@ -43,6 +43,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   told callers to run the delete with `--yes`, a flag removed in 1.4; both
   now say `--confirm`.
 
+- **`freelance status` no longer fails in a directory with no project.**
+  With no `.freelance/` in the working directory or the home directory,
+  the first traversal verb answered `INTERNAL` ("sourceRoot is required
+  when memory is enabled"), exited 1, and left an empty
+  `.freelance/traversals/` behind, which made the second run succeed. The
+  verbs now read such a directory as an empty project rooted at
+  `./.freelance`, and the traversals directory is created by the first
+  traversal written, not by opening the store.
+
 - **CI `arethetypeswrong` step no longer crashes on every PR.** attw keeps
   only the last fflate `Gunzip` chunk when decompressing the package
   tarball; fflate 0.8.3 started emitting a trailing empty chunk, so attw

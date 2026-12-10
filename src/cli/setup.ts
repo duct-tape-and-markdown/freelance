@@ -95,8 +95,8 @@ export function ensureFreelanceDir(graphsDir: string): string {
 /**
  * Resolve the traversals JSON-store directory. Picks the first
  * existing graphsDir from the list, falling back to the first entry
- * if none exist yet. `openStateStore` creates the directory if
- * missing, so callers don't need to mkdir first.
+ * if none exist yet. The state store creates the directory on its
+ * first write, so callers don't need to mkdir first.
  */
 export function resolveTraversalsDir(graphsDirs: string[]): string {
   for (const dir of graphsDirs) {
@@ -228,7 +228,10 @@ export function createTraversalStore(opts: CliSetupOptions): {
   runtime: Runtime;
 } {
   const setup = loadGraphSetup(opts);
-  const graphsDir = setup.graphsDirs[0] ?? ".freelance";
+  // With no graphs directory anywhere, the project is the one `init`
+  // would create here: `./.freelance`, sources rooted at cwd. The verb
+  // then reads it as empty instead of failing for want of a source root.
+  const graphsDir = setup.graphsDirs[0] ?? path.resolve(".freelance");
   ensureFreelanceDir(graphsDir);
   const traversalsDir = resolveTraversalsDir(setup.graphsDirs);
 
@@ -236,7 +239,7 @@ export function createTraversalStore(opts: CliSetupOptions): {
     graphsDir,
     graphs: setup.graphs,
     stateDir: traversalsDir,
-    sourceRoot: setup.sourceRoot,
+    sourceRoot: setup.sourceRoot ?? path.dirname(graphsDir),
     sectionResolver: extractSection,
     memory: setup.memory,
     maxDepth: opts.maxDepth ?? setup.config.maxDepth ?? 5,
