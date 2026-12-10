@@ -1,0 +1,144 @@
+name: Release
+
+# Pushing a `v*` tag publishes. The changelog, the version bump, the release
+# commit and the tag stay with the person cutting the release (CLAUDE.md,
+# "Releases"); this job is everything after the push, and the cut is done
+# when it is green.
+#
+# Trusted publishing: npm trades this job's OIDC token for a short-lived
+# publish credential, so no registry secret exists to leak or expire, and
+# provenance is attached without --provenance. The package names this repo,
+# this file and the `release` environment as its trusted publisher
+# (https://docs.npmjs.com/trusted-publishers, retrieved 2026-12-10).
+on:
+  push:
+    tags: ["v*"]
+
+# One run per tag: a re-pushed tag queues behind its own run.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write # create the GitHub Release
+      id-token: write # trusted publishing
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          # No dependency cache: a cache other workflows can write would feed
+          # the job that publishes.
+          registry-url: https://registry.npmjs.org
+
+      # Trusted publishing needs npm 11.5.1 or later; an older npm falls back
+      # to token auth and fails with a misleading E404.
+      - name: npm publishes over OIDC
+        run: |
+          node -e "
+            const [a, b, c] = process.argv[1].split('.').map(Number);
+            if (a < 11 || (a === 11 && (b < 5 || (b === 5 && c < 1)))) {
+              console.error('npm ' + process.argv[1] + ' is older than 11.5.1, which trusted publishing needs');
+              process.exit(1);
+            }
+          " "$(npm --version)"
+
+      # npm would publish a tree whose manifest names another version than the
+      # tag, leaving a tag nothing on the registry matches.
+      - name: Tag and manifest agree
+        id: version
+        run: |
+          set -euo pipefail
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          PKG_VERSION="$(node -p "require('./package.json').version")"
+          if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
+            echo "::error::tag $GITHUB_REF_NAME names $TAG_VERSION, but package.json says $PKG_VERSION"
+            exit 1
+          fi
+          echo "version=$PKG_VERSION" >> "$GITHUB_OUTPUT"
+          echo "spec=$(node -p "require('./package.json').name")@$PKG_VERSION" >> "$GITHUB_OUTPUT"
+          # A version with a pre-release part (1.6.0-beta.1) publishes under
+          # `beta`, so `latest` stays on the stable track.
+          case "$PKG_VERSION" in
+            *-*) echo "dist_tag=beta" >> "$GITHUB_OUTPUT"; echo "prerelease=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "dist_tag=latest" >> "$GITHUB_OUTPUT"; echo "prerelease=false" >> "$GITHUB_OUTPUT" ;;
+          esac
+
+      - run: npm ci
+
+      - run: npm run check
+
+      - run: npm run build
+
+      - run: npm test
+
+      # Re-running a green cut must not red it: what this job asserts is that
+      # the version is on the registry, not that this run put it there.
+      - name: Registry already has this version?
+        id: published
+        run: |
+          set -uo pipefail
+          FOUND="$(npm view "${{ steps.version.outputs.spec }}" version --prefer-online 2>/dev/null || true)"
+          if [ -n "$FOUND" ]; then
+            echo "already on the registry: ${{ steps.version.outputs.spec }}; skipping publish"
+            echo "already=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "already=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish
+        if: steps.published.outputs.already != 'true'
+        run: npm publish --access public --tag "${{ steps.version.outputs.dist_tag }}"
+
+      # A publish is readable once the registry commits it, but not always on
+      # the first read.
+      - name: Registry resolves the version
+        run: |
+          set -uo pipefail
+          SPEC="${{ steps.version.outputs.spec }}"
+          for _ in $(seq 1 30); do
+            if [ -n "$(npm view "$SPEC" version --prefer-online 2>/dev/null || true)" ]; then
+              echo "registry resolves $SPEC"
+              exit 0
+            fi
+            echo "waiting for the registry to resolve $SPEC"
+            sleep 10
+          done
+          echo "::error::$SPEC did not resolve on the registry within 5 minutes"
+          exit 1
+
+      - name: Install from the registry and run it
+        run: |
+          set -euo pipefail
+          cd "$(mktemp -d)"
+          npm init -y > /dev/null
+          npm install "${{ steps.version.outputs.spec }}" > /dev/null
+          GOT="$(./node_modules/.bin/freelance --version)"
+          if [ "$GOT" != "${{ steps.version.outputs.version }}" ]; then
+            echo "::error::installed freelance reports $GOT, expected ${{ steps.version.outputs.version }}"
+            exit 1
+          fi
+          ./node_modules/.bin/freelance validate "$GITHUB_WORKSPACE/test/fixtures-valid/" > /dev/null
+          echo "registry install ok: freelance $GOT"
+
+      # The release page carries the version's CHANGELOG section.
+      - name: GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            echo "release $GITHUB_REF_NAME already exists"
+            exit 0
+          fi
+          node scripts/changelog-section.mjs "${{ steps.version.outputs.version }}" > "$RUNNER_TEMP/notes.md"
+          FLAGS=()
+          if [ "${{ steps.version.outputs.prerelease }}" = "true" ]; then FLAGS+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" \
+            --notes-file "$RUNNER_TEMP/notes.md" "${FLAGS[@]}"
