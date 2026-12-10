@@ -149,7 +149,7 @@ Durable contracts surfaced across multiple features. If a new feature extends on
   - `helpers.ts` — Shared utilities (toNodeInfo, withGraphSources, buildAdvance* result builders)
 - `src/state/` — Stateless traversal store (JSON files on disk under `.freelance/traversals/`)
   - `traversal-store.ts` — Multi-traversal management, loads/saves state per operation; owns `setMeta` (merge semantics) and meta enrichment of `inspect` / `advance` / `list` responses
-  - `db.ts` — `StateStore` interface + JSON-directory and in-memory backends; `TraversalRecord` carries an optional `meta: Record<string,string>` of opaque caller-supplied lookup tags (Freelance never interprets them — see `freelance_guide meta`); `openStateStore` factory owns the `mkdirSync` (constructor is pure)
+  - `db.ts` — `StateStore` interface + JSON-directory and in-memory backends; `TraversalRecord` carries an optional `meta: Record<string,string>` of opaque caller-supplied lookup tags (Freelance never interprets them — see `freelance_guide meta`); the JSON backend creates its directory on the first write, never on open or read
 - `src/memory/` — Persistent knowledge graph (SQLite under `.freelance/memory/`)
   - `store.ts` — `MemoryStore` constructor takes an already-opened `Db` handle + required `sourceRoot` (I/O lives in `composeRuntime`). Memory is a single flat namespace — no collections. Proposition dedup hashes a normalized form of content (lowercase, whitespace collapse, trailing punctuation strip) so superficial variance doesn't create duplicates; source-file hashing uses the minimal `hashContent` in `sources.ts` where stricter normalization would mask real drift.
   - `db.ts` — `openDatabase` with schema compatibility check
