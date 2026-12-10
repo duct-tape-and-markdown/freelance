@@ -4,7 +4,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EngineError } from "../src/errors.js";
-import { openDatabase, retryOnSqliteBusy } from "../src/memory/db.js";
+import { type Db, openDatabase, retryOnSqliteBusy } from "../src/memory/db.js";
 import { MemoryStore } from "../src/memory/store.js";
 import * as sources from "../src/sources.js";
 
@@ -417,6 +417,25 @@ describe("MemoryStore", () => {
       }
     });
 
+    it("finds a row an earlier release stored as written by that spelling", () => {
+      // Earlier releases stored a relative source path as written. Plant
+      // such a row behind the store's back.
+      fs.mkdirSync(path.join(tmpDir, "src"));
+      writeFile(tmpDir, "src/auth.ts", "class Auth {}");
+      const { propositions } = store.emit([
+        { content: "Stored as written.", entities: ["Auth"], sources: ["src/auth.ts"] },
+        { content: "Stored normalized.", entities: ["Auth"], sources: ["src/auth.ts"] },
+      ]);
+      const raw = new DatabaseSync(path.join(tmpDir, "memory.db"));
+      raw
+        .prepare("UPDATE proposition_sources SET file_path = ? WHERE proposition_id = ?")
+        .run("./src/auth.ts", propositions[0].id);
+      raw.close();
+
+      expect(store.bySource("./src/auth.ts").total).toBe(2);
+      expect(store.bySource("src/auth.ts").total).toBe(1);
+    });
+
     it("finds propositions derived from a source file", () => {
       writeFile(tmpDir, "auth.ts", "class Auth {}");
       store.emit([{ content: "Auth validates.", entities: ["Auth"], sources: ["auth.ts"] }]);
@@ -522,7 +541,7 @@ describe("MemoryStore", () => {
       writeFile(tmpDir, "a.ts", "x");
       store.emit([
         {
-          content: "The parser in src/a.ts doesn't accept query-driven input and stops.",
+          content: "The parser in src/a.ts doesn't accept query-driven input.",
           entities: ["parser"],
           sources: ["a.ts"],
         },
@@ -538,9 +557,7 @@ describe("MemoryStore", () => {
       ["a path", "src/a.ts"],
       ["an apostrophe", "doesn't"],
       ["a colon", "error: the"],
-      ["a dangling operator", "parser AND"],
       ["an unterminated quote", '"parser'],
-      ["unbalanced parentheses", "(parser"],
     ])("matches plain text holding %s instead of failing", (_label, query) => {
       const result = store.search(query);
       expect(result.total).toBe(1);
@@ -561,6 +578,39 @@ describe("MemoryStore", () => {
       expect(store.search(query).total).toBe(expected);
     });
 
+    // A term FTS5 would read as syntax is text; the operators around it
+    // keep their meaning.
+    it.each([
+      ["NOT beside a path", "src/a.ts NOT retry", 1],
+      ["NOT beside a colon term", "error: NOT parser", 1],
+      ["OR beside a path", "src/a.ts OR loop", 2],
+      ["AND beside an apostrophe", "doesn't AND parser", 1],
+      ["a prefix beside a path", "pars* src/a.ts", 1],
+      ["a group beside a path", "src/a.ts AND (retry OR accept)", 1],
+    ])("keeps operators when a query mixes them with %s", (_label, query, expected) => {
+      expect(store.search(query).total).toBe(expected);
+    });
+
+    // Fixture words: row 1 "the parser in src a ts doesn't accept query
+    // driven input"; row 2 "timeout error the retry loop gives up".
+    it.each([
+      ["a dangling operator", "parser AND", 0],
+      ["a leading operator", "OR parser", 0],
+      ["an unclosed parenthesis", "(parser", 1],
+      ["empty parentheses", "parser ()", 1],
+      ["a lone operator", "NOT", 0],
+    ])("reads %s as plain text instead of failing", (_label, query, expected) => {
+      expect(store.search(query).total).toBe(expected);
+    });
+
+    it.each([
+      ["an initial-token anchor", "^parser src/a.ts", 0],
+      ["NEAR with a distance", "NEAR(src/a.ts input, 10)", 1],
+      ["a hyphenated word holding an operator", "src/a.ts OR-retry", 0],
+    ])("keeps the FTS5 meaning of %s beside a plain-text term", (_label, query, expected) => {
+      expect(store.search(query).total).toBe(expected);
+    });
+
     it.each([
       ["empty", ""],
       ["blank", "   "],
@@ -570,8 +620,16 @@ describe("MemoryStore", () => {
     });
 
     it("does not read a database failure as a malformed query", () => {
-      store.close();
-      expect(() => store.search("parser")).toThrow();
+      const busy = Object.assign(new Error("database is locked"), { errcode: 5 });
+      const failing = {
+        prepare: () => ({
+          get: () => {
+            throw busy;
+          },
+        }),
+      } as unknown as Db;
+      const failingStore = new MemoryStore(failing, tmpDir);
+      expect(() => failingStore.search("src/a.ts")).toThrow(busy);
     });
   });
 

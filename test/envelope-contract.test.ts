@@ -178,6 +178,66 @@ describe("CLI error envelope — wire-level contract", () => {
     assertEnvelope(result, "INVALID_CONTEXT_JSON");
   });
 
+  it.each([
+    ["an array", "[1,2]"],
+    ["a string", '"text"'],
+    ["a number", "5"],
+    ["null", "null"],
+  ])("INVALID_CONTEXT_JSON — start --context given %s", (_label, payload) => {
+    // Context is a key/value map: anything else is refused, and no
+    // traversal starts.
+    const result = runCli(["start", "--context", payload, "valid-simple"], tmpDir);
+    assertEnvelope(result, "INVALID_CONTEXT_JSON");
+    const status = JSON.parse(runCli(["status"], tmpDir).stdout);
+    expect(status.activeTraversals).toEqual([]);
+  });
+
+  it("INVALID_CONTEXT_JSON — advance --context given an array", () => {
+    runCli(["start", "valid-simple"], tmpDir);
+    const result = runCli(["advance", "--context", "[1,2]", "work-done"], tmpDir);
+    assertEnvelope(result, "INVALID_CONTEXT_JSON");
+  });
+
+  it.each([
+    ["a missing file", "nope.md"],
+    ["a section of a missing file", "nope.md:Intro"],
+    ["a directory", "."],
+  ])("FILE_NOT_FOUND — freelance sources hash given %s", (_label, source) => {
+    const result = runCli(["sources", "hash", source], tmpDir);
+    assertEnvelope(result, "FILE_NOT_FOUND");
+  });
+
+  // A command line commander rejects before any handler runs is the
+  // caller's invalid input: the envelope on stdout and exit 5, never
+  // exit 1 ("internal failure") with stderr prose alone.
+  it.each([
+    ["unknown option", ["status", "--bogus"]],
+    ["option missing its value", ["advance", "--traversal"]],
+    ["value outside an option's choices", ["distill", "--mode", "bogus"]],
+    ["unknown verb", ["nosuchverb"]],
+    ["unknown verb in a group", ["memory", "nosuchverb"]],
+    ["missing required argument", ["completion"]],
+    ["excess argument on a nested verb", ["memory", "status", "extra"]],
+    ["command group with no verb", ["memory"]],
+    ["help for an unknown verb", ["help", "nosuchverb"]],
+  ])("INVALID_FLAG_VALUE — usage error: %s", (_label, args) => {
+    const result = runCli(args, tmpDir);
+    assertEnvelope(result, "INVALID_FLAG_VALUE");
+    expect(result.exitCode).toBe(EXIT.INVALID_INPUT);
+  });
+
+  it.each([
+    ["--version"],
+    ["--help"],
+    ["memory", "--help"],
+    ["help", "memory"],
+  ])("exit 0 with no envelope — freelance %s", (...args) => {
+    const result = runCli(args, tmpDir);
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout).not.toContain("isError");
+    expect(result.stdout.length).toBeGreaterThan(0);
+  });
+
   it("NO_TRAVERSAL — freelance memory emit outside any traversal", () => {
     const sourceFile = path.join(tmpDir, "notes.md");
     fs.writeFileSync(sourceFile, "Gates refuse to advance until their conditions hold.\n");

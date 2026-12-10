@@ -18,7 +18,7 @@ import crypto from "node:crypto";
 import path from "node:path";
 import { EC, EngineError } from "../errors.js";
 import { hashSourceFile, resolveSourcePath } from "../sources.js";
-import { countQuery, type Db, paginate, withTransaction } from "./db.js";
+import { countQuery, type Db, paginate, sqlPlaceholders, withTransaction } from "./db.js";
 import {
   computeStatus,
   countNeighbors,
@@ -125,27 +125,63 @@ function ftsAccepts(db: Db, expression: string): boolean {
   }
 }
 
+// A word FTS5 reads as a plain term: an optional initial-token `^`, then
+// word characters, then an optional prefix `*`.
+const BAREWORD = /^\^?[\p{L}\p{N}_\u0080-\u{10FFFF}]+\*?$/u;
+// Words joined by hyphens: `query-driven`.
+const HYPHENATED = /^[\p{L}\p{N}_]+(?:-[\p{L}\p{N}_]+)+$/u;
+// FTS5 operators and punctuation kept as they are when a query is rewritten.
+const SYNTAX = new Set(["AND", "OR", "NOT", "(", ")", ",", "+"]);
+const QUOTED = /^"(?:[^"]|"")*"\*?$/u;
+// A quoted FTS5 string (`""` escapes a quote), one of `(`, `)` or `,`,
+// or a run of anything else up to whitespace or one of those.
+const TOKEN = /"(?:[^"]|"")*"\*?|[(),]|[^\s(),]+/gu;
+const HAS_WORD = /[\p{L}\p{N}]/u;
+
+const quote = (text: string): string => `"${text.replaceAll('"', '""')}"`;
+
+/**
+ * Quote each term FTS5 would read as syntax (`src/a.ts`, `what's`,
+ * `error:`), keeping quoted strings, operators, parentheses, `^`, `+`,
+ * NEAR's comma and prefix `*` as they are. A hyphenated word becomes its
+ * words, never an operator (`OR-retry`).
+ */
+function quoteNonWords(query: string): string {
+  return (query.match(TOKEN) ?? [])
+    .map((token) => {
+      if (SYNTAX.has(token) || QUOTED.test(token) || BAREWORD.test(token)) return token;
+      if (HYPHENATED.test(token)) return token.split("-").map(quote).join(" ");
+      const prefix = token.endsWith("*") ? "*" : "";
+      return quote(prefix ? token.slice(0, -1) : token) + prefix;
+    })
+    .join(" ");
+}
+
 /**
  * The FTS5 MATCH expression for a search query, or null when the query
- * holds no term to match.
+ * holds no word to match.
  *
- * A query FTS5 accepts keeps its FTS5 meaning: quoted phrases, prefix
- * `*`, AND / OR / NOT. Any other query is plain text. FTS5 gives `/`,
- * `.`, `'` and `:` syntactic meaning, so `src/a.ts` or `what's` is an
- * error as written; each whitespace-separated term of such a query is
- * matched as a literal string, all terms required.
+ * Queries take FTS5 syntax: quoted phrases, prefix `*`, AND / OR / NOT,
+ * parentheses, NEAR. A term FTS5 would read as syntax is matched as the
+ * text it holds, so `src/a.ts` or `what's` searches for those words and
+ * `parser NOT src/legacy.ts` excludes the second term. A query whose
+ * operators do not parse even then (`OR gates`, `parser AND`, an
+ * unclosed parenthesis) is plain text: every term is matched as a word,
+ * operators included. Search text often comes from a workflow's context
+ * through the `memory_search` hook, and refusing it would block the
+ * traversal.
  */
 function ftsMatchExpression(db: Db, query: string): string | null {
-  const terms = query.split(/\s+/).filter(Boolean);
-  if (terms.length === 0) return null;
-
-  // A bare hyphen is FTS5's NOT operator; between two words the caller
-  // means the compound ("query-driven"), so read it as a space. Quoted
-  // phrases are left alone.
-  const hyphensAsSpaces = query.replace(/(?<!["])\b(\w+)-(\w+)\b(?!["])/g, "$1 $2");
-  if (ftsAccepts(db, hyphensAsSpaces)) return hyphensAsSpaces;
-
-  return terms.map((term) => `"${term.replaceAll('"', '""')}"`).join(" ");
+  if (!HAS_WORD.test(query)) return null;
+  const candidates = [
+    query,
+    quoteNonWords(query),
+    (query.match(/\S+/gu) ?? []).map(quote).join(" "),
+  ];
+  for (const expression of candidates) {
+    if (ftsAccepts(db, expression)) return expression;
+  }
+  return null;
 }
 
 export class MemoryStore {
@@ -521,6 +557,15 @@ export class MemoryStore {
     const includeOrphans = options?.includeOrphans ?? false;
 
     const { storedPath } = this.prepareSourcePath(filePath);
+    // Releases before paths were normalized stored a relative path as
+    // written, and an absolute one relative to the root without
+    // normalizing. Match that spelling too, so a row stored as
+    // `./src/a.ts` is still found by the spelling it was stored under.
+    const writtenPath = path.isAbsolute(filePath)
+      ? path.relative(this.sourceRoot, filePath)
+      : filePath;
+    const spellings = [...new Set([storedPath, writtenPath])];
+    const matchesFile = `ps.file_path IN (${sqlPlaceholders(spellings.length)})`;
 
     // Mirror `browse`'s staleness filter: propositions whose declared
     // source bytes don't match disk/any live ref are hidden by default.
@@ -533,8 +578,8 @@ export class MemoryStore {
     // proposition_sources by file_path on the outer scan would break
     // that; we only scope WHICH proposition_ids are considered.
     primeStaleFilter(this.db, this.sourceRoot, cache, {
-      sql: "SELECT proposition_id FROM proposition_sources WHERE file_path = ?",
-      params: [storedPath],
+      sql: `SELECT proposition_id FROM proposition_sources ps WHERE ${matchesFile}`,
+      params: spellings,
     });
     const notStaleJoin = includeOrphans ? "" : ` AND ${notStaleExists("p.id")}`;
 
@@ -542,14 +587,14 @@ export class MemoryStore {
       this.db,
       `SELECT COUNT(DISTINCT p.id) FROM propositions p
        JOIN proposition_sources ps ON p.id = ps.proposition_id
-       WHERE ps.file_path = ?${notStaleJoin}`,
-      [storedPath],
+       WHERE ${matchesFile}${notStaleJoin}`,
+      spellings,
       `SELECT DISTINCT p.* FROM propositions p
          JOIN proposition_sources ps ON p.id = ps.proposition_id
-         WHERE ps.file_path = ?${notStaleJoin}
+         WHERE ${matchesFile}${notStaleJoin}
          ORDER BY p.created_at DESC
          LIMIT ? OFFSET ?`,
-      [storedPath, limit, offset],
+      [...spellings, limit, offset],
     );
 
     return {

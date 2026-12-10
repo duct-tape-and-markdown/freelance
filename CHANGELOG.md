@@ -16,6 +16,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   active, whichever graph it runs. Start one (`freelance start
   memory:compile`, or any workflow) before emitting.
 
+- **A malformed command line answers the error envelope and exit 5.**
+  An unknown option, an option missing its value, a value outside an
+  option's choices, an unknown verb, a missing or excess argument, and a
+  command group run with no verb printed to stderr and exited 1, the code
+  the catalog reserves for an internal failure. They
+  now answer `INVALID_FLAG_VALUE` on stdout with exit 5, like every
+  other invalid input. A script that tested for exit 1 on a usage error
+  needs exit 5. `--help` and `--version` still exit 0.
+
 ### Removed
 
 - **`reason` field dropped from gate-block envelopes (#211).**
@@ -52,6 +61,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `./.freelance`, and the traversals directory is created by the first
   traversal written, not by opening the store.
 
+- **`--context` accepts only a JSON object.** `freelance start` and
+  `freelance advance` took any JSON: an array or a string was spread
+  into the context as index keys (`"0"`, `"1"`), and a number or `null`
+  was dropped without a word. Anything but an object now answers
+  `INVALID_CONTEXT_JSON`.
+
+- **`freelance sources hash` on a missing file answers `FILE_NOT_FOUND`.**
+  A missing file, a section of a missing file, or a directory answered
+  `INTERNAL` with exit 1; they now answer `FILE_NOT_FOUND` with exit 4.
+
 - **CI `arethetypeswrong` step no longer crashes on every PR.** attw keeps
   only the last fflate `Gunzip` chunk when decompressing the package
   tarball; fflate 0.8.3 started emitting a trailing empty chunk, so attw
@@ -68,13 +87,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   became separate rows for one file. Prune read each blob at a ref once
   and credited it to a single spelling; rows under the others, the plain
   one included, were deleted once the working tree moved on. A blob is now
-  live for every stored spelling of its path, and `emit` and `by-source`
-  normalize to one stored form (relative to the source root, forward
-  slashes), so `memory by-source ./src/a.ts` no longer answers an empty
-  list for a file memory knows. Rows already stored under another
-  spelling are still found only by that spelling. On Windows that
-  includes rows emitted with an absolute path, which were stored with
-  backslashes.
+  live for every stored spelling of its path. `emit` stores one form
+  (relative to the source root, normalized, forward slashes), so
+  `memory by-source ./src/a.ts` finds rows emitted as `src/a.ts`. A row
+  an earlier release stored under another spelling is still found by
+  `by-source` under that spelling, as before.
 
 - **`.freelance/.gitattributes` now generated alongside `.gitignore`
   to pin EOL to LF.** Without it, Windows clones with
@@ -90,10 +107,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   written, and FTS5 reads `/`, `.`, `'` and `:` as syntax, so
   `freelance memory search src/a.ts` or `"what's cached"` answered
   `INTERNAL` ("fts5: syntax error") with exit 1, the report-and-stop code.
-  A query FTS5 accepts keeps its FTS5 meaning (quoted phrases, `prefix*`,
-  AND / OR / NOT). Any other query is now matched as plain text, each
-  whitespace-separated term literally and all of them required, and an
-  empty query answers no matches. The `memory_search` hook shares the
+  A term FTS5 would read as syntax is now matched as the text it holds,
+  and FTS5 syntax keeps its meaning around it (quoted phrases, `prefix*`,
+  AND / OR / NOT, parentheses, NEAR), so `parser NOT src/legacy.ts`
+  excludes the second term. A hyphenated word reads as its words, so
+  `OR-retry` is two words and never an operator. A query whose operators
+  do not parse even then, such as `OR gates`, is searched as plain
+  words. A query with no word in it answers no matches. The `memory_search` hook shares the
   change.
 
 - **`freelance memory reset --confirm` no longer leaves an empty
