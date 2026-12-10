@@ -243,8 +243,7 @@ describe("memory prune (content-reachability)", () => {
 
   describe("path spellings", () => {
     // Stores written before emit normalized paths can hold one file
-    // under several spellings. Plant such rows directly; the store
-    // normalizes them when it next opens.
+    // under several spellings. Plant such rows directly.
     function addSourceRow(propositionId: string, filePath: string, contentHash: string): void {
       const db = openDatabase(dbPath);
       try {
@@ -270,8 +269,6 @@ describe("memory prune (content-reachability)", () => {
       addSourceRow(second.id, "src//a.ts", v1Hash.source_files[0].hash);
       // The working tree moves on; v1 stays live only at main.
       fs.writeFileSync(path.join(dir, "src", "a.ts"), "v2");
-      store.close();
-      store = new MemoryStore(openDatabase(dbPath), dir);
 
       const result = store.prune({ keep: ["main"] });
 
@@ -280,7 +277,7 @@ describe("memory prune (content-reachability)", () => {
         readPropSources(dbPath)
           .map((r) => r.file_path)
           .sort(),
-      ).toEqual(["src/a.ts", "src/a.ts"]);
+      ).toEqual(["./src/a.ts", "src//a.ts", "src/a.ts", "src/a.ts"]);
     });
   });
 

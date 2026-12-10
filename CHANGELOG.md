@@ -67,13 +67,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   relative source path exactly as written, so `src/a.ts` and `./src/a.ts`
   became separate rows for one file. Prune read each blob at a ref once
   and credited it to a single spelling; rows under the others, the plain
-  one included, were deleted once the working tree moved on. Source paths
-  now have one stored form (relative to the source root, normalized,
-  forward slashes): `emit` and `by-source` use it, so `memory by-source
-  ./src/a.ts` no longer answers an empty list for a file memory knows,
-  and an existing database moves its rows to it when it next opens.
-  Where one proposition cited a file under two spellings, the later
-  row's hash is kept.
+  one included, were deleted once the working tree moved on. A blob is now
+  live for every stored spelling of its path. `emit` stores one form
+  (relative to the source root, normalized, forward slashes), so
+  `memory by-source ./src/a.ts` finds rows emitted as `src/a.ts`. A row
+  an earlier release stored under another spelling is still found by
+  `by-source` under that spelling, as before.
 
 - **`.freelance/.gitattributes` now generated alongside `.gitignore`
   to pin EOL to LF.** Without it, Windows clones with

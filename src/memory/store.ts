@@ -18,7 +18,7 @@ import crypto from "node:crypto";
 import path from "node:path";
 import { EC, EngineError } from "../errors.js";
 import { hashSourceFile, resolveSourcePath } from "../sources.js";
-import { countQuery, type Db, paginate, storedSourcePath, withTransaction } from "./db.js";
+import { countQuery, type Db, paginate, sqlPlaceholders, withTransaction } from "./db.js";
 import {
   computeStatus,
   countNeighbors,
@@ -213,9 +213,10 @@ export class MemoryStore {
    * path and the resolved absolute path. Throws `SOURCE_OUTSIDE_ROOT` if
    * the path escapes the source root.
    *
-   * The stored path is `storedSourcePath` of the path relative to the
-   * source root, so `src/a.ts`, `./src/a.ts` and the absolute path all
-   * store and look up the same row.
+   * The stored path is the one spelling a file has in the store: relative
+   * to the source root, normalized, forward slashes. `src/a.ts`,
+   * `./src/a.ts`, `src//a.ts` and the absolute path all store and look up
+   * the same row, so a file's provenance never splits across spellings.
    *
    * Shared by write paths (`emit`) and reads (`bySource`) so the
    * "user-supplied file path → stored path" contract lives in one place
@@ -233,7 +234,7 @@ export class MemoryStore {
   } {
     const resolvedPath = resolveSourcePath(filePath, this.sourceRoot, { enforceBoundary: true });
 
-    const storedPath = storedSourcePath(path.relative(this.sourceRoot, resolvedPath));
+    const storedPath = path.relative(this.sourceRoot, resolvedPath).split(path.sep).join("/");
 
     return { storedPath, resolvedPath };
   }
@@ -520,6 +521,15 @@ export class MemoryStore {
     const includeOrphans = options?.includeOrphans ?? false;
 
     const { storedPath } = this.prepareSourcePath(filePath);
+    // Releases before paths were normalized stored a relative path as
+    // written, and an absolute one relative to the root without
+    // normalizing. Match that spelling too, so a row stored as
+    // `./src/a.ts` is still found by the spelling it was stored under.
+    const writtenPath = path.isAbsolute(filePath)
+      ? path.relative(this.sourceRoot, filePath)
+      : filePath;
+    const spellings = [...new Set([storedPath, writtenPath])];
+    const matchesFile = `ps.file_path IN (${sqlPlaceholders(spellings.length)})`;
 
     // Mirror `browse`'s staleness filter: propositions whose declared
     // source bytes don't match disk/any live ref are hidden by default.
@@ -532,8 +542,8 @@ export class MemoryStore {
     // proposition_sources by file_path on the outer scan would break
     // that; we only scope WHICH proposition_ids are considered.
     primeStaleFilter(this.db, this.sourceRoot, cache, {
-      sql: "SELECT proposition_id FROM proposition_sources WHERE file_path = ?",
-      params: [storedPath],
+      sql: `SELECT proposition_id FROM proposition_sources ps WHERE ${matchesFile}`,
+      params: spellings,
     });
     const notStaleJoin = includeOrphans ? "" : ` AND ${notStaleExists("p.id")}`;
 
@@ -541,14 +551,14 @@ export class MemoryStore {
       this.db,
       `SELECT COUNT(DISTINCT p.id) FROM propositions p
        JOIN proposition_sources ps ON p.id = ps.proposition_id
-       WHERE ps.file_path = ?${notStaleJoin}`,
-      [storedPath],
+       WHERE ${matchesFile}${notStaleJoin}`,
+      spellings,
       `SELECT DISTINCT p.* FROM propositions p
          JOIN proposition_sources ps ON p.id = ps.proposition_id
-         WHERE ps.file_path = ?${notStaleJoin}
+         WHERE ${matchesFile}${notStaleJoin}
          ORDER BY p.created_at DESC
          LIMIT ? OFFSET ?`,
-      [storedPath, limit, offset],
+      [...spellings, limit, offset],
     );
 
     return {

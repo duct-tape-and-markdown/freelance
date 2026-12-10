@@ -4,7 +4,6 @@
  */
 
 import "./suppress-warnings.js";
-import path from "node:path";
 import { DatabaseSync, type SQLInputValue, type StatementSync } from "node:sqlite";
 import { EC, EngineError } from "../errors.js";
 
@@ -174,65 +173,6 @@ function migrateDropMtimeColumn(db: Db): void {
 }
 
 /**
- * The one spelling a source file has in `proposition_sources.file_path`:
- * a path relative to the source root, normalized, with forward slashes.
- * `./src/a.ts`, `src//a.ts` and `src\\a.ts` (on Windows) all store as
- * `src/a.ts`, so emit, `by-source` and prune agree on what names a file.
- */
-export function storedSourcePath(relativePath: string): string {
-  return path.normalize(relativePath).split(path.sep).join("/").replace(/\/+$/, "");
-}
-
-/**
- * Transparent migration for source paths stored as written. Before emit
- * normalized paths, `src/a.ts` and `./src/a.ts` were separate rows for
- * one file, and a lookup by the normalized spelling missed the others.
- * Each row moves to its `storedSourcePath`. Where a proposition already
- * cites the file under another spelling, the later row's content hash
- * wins, since it records the file as the later emit read it.
- *
- * Normalizing a relative path does not depend on the source root, so
- * the migration needs none. Rows whose path leaves the root are left
- * as they are. The scan reads one index entry per distinct path and
- * writes nothing once every path is normalized.
- */
-function migrateNormalizeSourcePaths(db: Db): void {
-  const renames = new Map<string, string[]>();
-  const rows = db.prepare("SELECT DISTINCT file_path FROM proposition_sources").all() as Array<{
-    file_path: string;
-  }>;
-  for (const { file_path: from } of rows) {
-    if (path.isAbsolute(from)) continue;
-    const to = storedSourcePath(from);
-    if (to === from || to === "." || to === ".." || to.startsWith("../")) continue;
-    const froms = renames.get(to);
-    if (froms) froms.push(from);
-    else renames.set(to, [from]);
-  }
-  if (renames.size === 0) return;
-
-  withTransaction(db, () => {
-    for (const [to, froms] of renames) {
-      const spellings = [to, ...froms];
-      const cited = db
-        .prepare(
-          `SELECT proposition_id, content_hash FROM proposition_sources
-           WHERE file_path IN (${sqlPlaceholders(spellings.length)}) ORDER BY rowid`,
-        )
-        .all(...spellings) as Array<{ proposition_id: string; content_hash: string }>;
-      const latest = new Map(cited.map((r) => [r.proposition_id, r.content_hash]));
-      db.prepare(
-        `DELETE FROM proposition_sources WHERE file_path IN (${sqlPlaceholders(spellings.length)})`,
-      ).run(...spellings);
-      const insert = db.prepare(
-        "INSERT INTO proposition_sources (proposition_id, file_path, content_hash) VALUES (?, ?, ?)",
-      );
-      for (const [propositionId, hash] of latest) insert.run(propositionId, to, hash);
-    }
-  });
-}
-
-/**
  * FTS5 external-content shadow tables persist on disk; the
  * `propositions_ai` / `propositions_ad` triggers keep them in sync.
  * The one exception is a database that had `propositions` rows before
@@ -394,7 +334,6 @@ function openDatabaseOnce(dbPath: string): Db {
   inner.exec(SCHEMA_SQL);
   migrateDropCollectionColumn(db);
   migrateDropMtimeColumn(db);
-  migrateNormalizeSourcePaths(db);
 
   // Converge older databases that were created with the propositions_au
   // AFTER UPDATE trigger. memory_emit's ON CONFLICT DO NOTHING means
