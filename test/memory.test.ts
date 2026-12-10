@@ -417,6 +417,25 @@ describe("MemoryStore", () => {
       }
     });
 
+    it("finds a row an earlier release stored as written by that spelling", () => {
+      // Earlier releases stored a relative source path as written. Plant
+      // such a row behind the store's back.
+      fs.mkdirSync(path.join(tmpDir, "src"));
+      writeFile(tmpDir, "src/auth.ts", "class Auth {}");
+      const { propositions } = store.emit([
+        { content: "Stored as written.", entities: ["Auth"], sources: ["src/auth.ts"] },
+        { content: "Stored normalized.", entities: ["Auth"], sources: ["src/auth.ts"] },
+      ]);
+      const raw = new DatabaseSync(path.join(tmpDir, "memory.db"));
+      raw
+        .prepare("UPDATE proposition_sources SET file_path = ? WHERE proposition_id = ?")
+        .run("./src/auth.ts", propositions[0].id);
+      raw.close();
+
+      expect(store.bySource("./src/auth.ts").total).toBe(2);
+      expect(store.bySource("src/auth.ts").total).toBe(1);
+    });
+
     it("finds propositions derived from a source file", () => {
       writeFile(tmpDir, "auth.ts", "class Auth {}");
       store.emit([{ content: "Auth validates.", entities: ["Auth"], sources: ["auth.ts"] }]);
