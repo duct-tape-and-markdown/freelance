@@ -115,7 +115,7 @@ All runtime verbs emit structured JSON with semantic exit codes. There is no lon
 
 ### Source path resolution
 
-Source bindings in graphs use relative paths; they resolve relative to the **source root**, which defaults to the parent of the first graphsDir. See `docs/decisions.md` § "Source root binds to first graphsDir's parent". Override with `--source-root <path>`.
+Source bindings in graphs use relative paths; they resolve relative to the **source root**, which defaults to the parent of the first graphsDir. See `docs/decisions.md` § "Source root binds to first graphsDir's parent". The `freelance sources` verbs accept `--source-root <path>`; the traversal verbs always use the computed root.
 
 ## Conventions
 
@@ -158,7 +158,7 @@ Durable contracts surfaced across multiple features. If a new feature extends on
 - `src/graph-resolution.ts` — Graph directory resolution and loading (env var, project, user, config cascading)
 - `src/cli/` — CLI subcommand handlers (init, validate, visualize, traversals, stateless, memory, config, output, setup)
   - `cli/program.ts` — Commander program construction (imported by `bin.ts`)
-  - `cli/setup.ts` — `createTraversalStore` + `createMemoryStore`; layout helpers (`ensureFreelanceDir`, `resolveTraversalsDir`, `memoryDbPathFor`); `resolveMemoryConfig` with symmetric `--memory`/`--no-memory` precedence
+  - `cli/setup.ts` — `createTraversalStore` + `createMemoryStore`; layout helpers (`ensureFreelanceDir`, `resolveTraversalsDir`, `memoryDbPathFor`); `resolveMemoryConfig` (config decides; no CLI flag feeds its override parameter)
   - `cli/memory.ts` — Memory subcommand handlers including `memory reset --confirm` for schema-mismatch recovery
   - `cli/clients.ts` — Client detection (claude-code, cursor, windsurf, cline) and display helpers
 - `src/index.ts` — Pure library entry (re-exports, no side effects)

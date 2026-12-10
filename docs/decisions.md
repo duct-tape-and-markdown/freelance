@@ -169,7 +169,7 @@ See issue [#93](https://github.com/duct-tape-and-markdown/freelance/issues/93).
 
 Relative source paths in graph `sources:` bindings resolve against the **source root**, which defaults to the parent of the *first* graphsDir in the resolution cascade. Under multi-dir cascade (`./.freelance` + `~/.freelance` + workflow dirs), graphs in later dirs resolving their sources relative to their *own* dir get stale/missing reads — the loader doesn't rewrite per-graph.
 
-Workflows intended to ship in user-level or plugin directories must use absolute paths or set a shared source root via `--source-root <path>` (CLI) or `sourceRoot` on `composeRuntime`.
+Workflows intended to ship in user-level or plugin directories must use absolute paths or set a shared source root via `sourceRoot` on `composeRuntime`. On the CLI only the `freelance sources` verbs accept `--source-root <path>`; the traversal verbs use the computed root.
 
 **What would break if reversed:** per-graph source roots would let plugin authors ship workflows with sources co-located in the plugin directory, but introduces ambiguity when a user-level workflow references a project-level source file. The first-graphsDir rule is a single anchor; every graph author knows where their paths resolve from.
 

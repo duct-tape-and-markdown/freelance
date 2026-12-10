@@ -209,7 +209,7 @@ addWorkflowsOpt(
     .option("--context <json>", "Initial context as JSON")
     .option(
       "--meta <pair>",
-      "Opaque key=value tag for lookup via `freelance traversals find` (repeatable)",
+      "Opaque key=value tag for later lookup, e.g. `freelance status --filter key=value` (repeatable)",
       collectRepeatable,
     ),
 ).action((graphId, opts) =>

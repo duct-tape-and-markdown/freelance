@@ -120,7 +120,7 @@ project/
 
 Then in your graph, reference it as \`path: "docs/guide.md"\` — relative to \`project/\`, not to \`.freelance/\`.
 
-For sibling layouts (workflows separate from codebase), the same rule applies — paths resolve from the parent of the workflows directory. Override with \`--source-root\` if needed.
+For sibling layouts (workflows separate from codebase), the same rule applies — paths resolve from the parent of the workflows directory. The \`freelance sources\` verbs accept \`--source-root\` to check bindings against another root.
 
 Use \`freelance sources hash\` to generate hashes. Paths you pass to it are also resolved from the source root.
 

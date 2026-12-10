@@ -124,17 +124,18 @@ export function requireActiveTraversal(graphsDirs: string[]): void {
 // --- Memory config resolution ---
 
 /**
- * Resolve the effective memory configuration from (a) CLI flags, (b)
- * a pre-loaded or freshly-loaded FreelanceConfig, and (c) the default
- * location under the first graphs directory.
+ * Resolve the effective memory configuration from (a) caller overrides,
+ * (b) a pre-loaded or freshly-loaded FreelanceConfig, and (c) the
+ * default location under the first graphs directory. No CLI flag feeds
+ * the overrides: every verb passes `{}` and the config files decide.
  *
  * Pure — no filesystem writes. See `docs/decisions.md` § "Memory
  * directory creation lives in `buildMemoryStore`".
  *
  * Precedence:
- *   - `opts.memory === false` (CLI `--no-memory`) → memory off
+ *   - `opts.memory === false` → memory off
  *   - config `memory.enabled === false` AND `opts.memory !== true` → off
- *   - otherwise on, with db path from (CLI `--memory-dir` > config `memory.dir` > default)
+ *   - otherwise on, with db path from (`opts.memoryDir` > config `memory.dir` > default)
  *
  * The default is `<graphsDir>/memory/memory.db`, under the first
  * graphs directory.
@@ -246,7 +247,7 @@ export function createMemoryStore(opts: CliSetupOptions): {
   const memConfig = resolveMemoryConfig(setup.graphsDirs, {}, setup.config);
   if (!memConfig) {
     throw new EngineError(
-      "Memory is disabled. Enable it in config.yml or remove --no-memory.",
+      "Memory is disabled. Set memory.enabled: true in .freelance/config.yml or config.local.yml.",
       EC.MEMORY_DISABLED,
     );
   }
