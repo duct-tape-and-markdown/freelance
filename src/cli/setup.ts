@@ -16,6 +16,7 @@ import { EC } from "../error-codes.js";
 import { EngineError } from "../errors.js";
 import { loadGraphsGraceful, resolveGraphsDirs, resolveSourceRoot } from "../graph-resolution.js";
 import type { MemoryConfig, MemoryStore } from "../memory/index.js";
+import { getSealedGraphs } from "../memory/sealed.js";
 import { createCachingResolver, extractSection } from "../section-resolver.js";
 import type { SourceOptions } from "../sources.js";
 import { openStateStore, type TraversalStore } from "../state/index.js";
@@ -180,6 +181,8 @@ export interface MemorySetup {
 
 interface CliSetup extends MemorySetup {
   graphs: Map<string, ValidatedGraph>;
+  /** Resolved memory configuration, or `null` when memory is off. */
+  memory: MemoryConfig | null;
   sourceOpts: SourceOptions;
   /** Non-fatal per-file load failures from graphsDirs; empty when all files parsed + validated. */
   loadErrors: readonly LoadError[];
@@ -196,10 +199,19 @@ export function loadMemorySetup(opts: CliSetupOptions): MemorySetup {
 /** Load graphs and resolve directories for CLI commands. */
 export function loadGraphSetup(opts: CliSetupOptions): CliSetup {
   const base = loadMemorySetup(opts);
-  const { graphs, errors: loadErrors } = loadGraphsGraceful(base.graphsDirs);
+  const memory = resolveMemoryConfig(base.graphsDirs, {}, base.config);
+  // The sealed memory workflows exist exactly where memory does. They
+  // are merged before cross-graph validation, so a user workflow that
+  // subgraphs into `memory:recall` resolves at load. See
+  // docs/decisions.md § "Sealed memory workflows are runtime-injected
+  // freelance primitives".
+  const { graphs, errors: loadErrors } = loadGraphsGraceful(base.graphsDirs, {
+    sealedGraphs: memory ? getSealedGraphs() : undefined,
+  });
   return {
     ...base,
     graphs,
+    memory,
     sourceOpts: { resolver: createCachingResolver(), basePath: base.sourceRoot },
     loadErrors,
   };
@@ -219,7 +231,6 @@ export function createTraversalStore(opts: CliSetupOptions): {
   const graphsDir = setup.graphsDirs[0] ?? ".freelance";
   ensureFreelanceDir(graphsDir);
   const traversalsDir = resolveTraversalsDir(setup.graphsDirs);
-  const memConfig = resolveMemoryConfig(setup.graphsDirs, {}, setup.config);
 
   const runtime = composeRuntime({
     graphsDir,
@@ -227,7 +238,7 @@ export function createTraversalStore(opts: CliSetupOptions): {
     stateDir: traversalsDir,
     sourceRoot: setup.sourceRoot,
     sectionResolver: extractSection,
-    memory: memConfig,
+    memory: setup.memory,
     maxDepth: opts.maxDepth ?? setup.config.maxDepth ?? 5,
     hookTimeoutMs: setup.config.hooks.timeoutMs,
     contextCaps: resolveContextCaps(setup.config.context),
