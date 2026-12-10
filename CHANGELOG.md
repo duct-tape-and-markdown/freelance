@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-10
+
+### Added
+
+- **Zod validation on the `memory emit` CLI boundary (#158).**
+  `EmitBatchSchema` (in `src/memory/emit-schema.ts`) enforces the
+  documented memory invariants — `content: min(1)`, `entities: 1..4`,
+  `sources: min(1)` — before the payload reaches `store.emit`.
+  Malformed JSON that previously propagated inward as a `TypeError`
+  (null sources, string-as-entities, missing content, top-level
+  non-array) now emits a structured `INVALID_EMIT_SHAPE` error with
+  the failing field path in the message. Syntax-tier failures still
+  emit the pre-existing `INVALID_EMIT_JSON`; the new code is the
+  shape tier alongside.
+
 ### Changed
 
 - **`freelance memory emit` refuses outside an active traversal.** The
@@ -24,6 +39,77 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   now answer `INVALID_FLAG_VALUE` on stdout with exit 5, like every
   other invalid input. A script that tested for exit 1 on a usage error
   needs exit 5. `--help` and `--version` still exit 0.
+
+- **`memory search` default page size is now 50 (was 20) (#316).** With no
+  `--limit`, `search` routes through `clampLimit(undefined)` →
+  `DEFAULT_PAGE_LIMIT` (50), matching every other paginated read verb
+  (`browse`, `inspect`, `related`). Default-limit callers get up to 2.5×
+  the rows per page; pass `--limit 20` to restore the old default.
+- **Context descriptors that look malformed are now rejected at load
+  (#339).** A `context` value with a descriptor shape (`type` plus
+  `enum`/`default`) that fails descriptor parsing — e.g. a typo'd
+  `type: strng`, or a `default` outside its declared `type`/`enum` — used
+  to fall through to the `z.unknown()` arm and be silently treated as a
+  literal value, so the intended default never applied. `freelance
+  validate` / first load now fails with `GRAPH_STRUCTURE_INVALID`. A bare
+  `{type: "x"}` with no enum/default is still treated as a literal object
+  (indistinguishable from a descriptor). Declare such values explicitly or
+  give them a valid descriptor.
+- **Memory CLI verbs no longer parse every workflow yaml on startup
+  (#198).** `createMemoryStore` (`src/cli/setup.ts`) ran through
+  `loadGraphSetup` → `loadGraphsGraceful`, which walks every
+  `.workflow.yaml` under the resolved graphs directories and parses +
+  Zod-validates each one. Memory commands operate on a flat namespace
+  with no graph-id coupling, so they only need `graphsDirs +
+  sourceRoot + config`. New `loadMemorySetup` provides exactly that;
+  every `freelance memory <verb>` skips graph parsing. Cost reduction
+  scales with `graphsDirs × graphs per dir`. `loadGraphSetup` is now
+  a thin wrapper that adds graph parsing + `sourceOpts` on top of
+  `loadMemorySetup`, so config also threads through `CliSetup`,
+  killing a duplicate `loadConfigFromDirs` call in
+  `createTraversalStore`.
+
+- **Plugin SessionStart nudge no longer false-positives on Windows.**
+  `plugins/freelance/hooks/nudge.mjs` probed the CLI with
+  `execFileSync("freelance", ["--version"])`. On Windows npm installs
+  three shims for a `bin` entry — `freelance` (extensionless sh
+  script), `freelance.cmd`, `freelance.ps1` — but no `.exe`. Node's
+  `execFile` via libuv either misses them entirely (ENOENT) or trips
+  CVE-2024-27980's BAT/CMD guard, so the missing-CLI install nudge
+  fired on every session for every Windows user even when `freelance`
+  resolved fine in their shell. Switched to `execSync("freelance
+  --version", ...)`, which routes through `cmd.exe` on Windows
+  (PATHEXT resolves `.cmd`) and `/bin/sh` on Unix (shebang dispatch
+  unchanged). Single-string form also sidesteps DEP0190 (Node 24's
+  `shell: true` + args-array deprecation). Hardcoded `--version`
+  means no injection surface.
+
+- **Close-before-exit extended to traversal verbs and memory prune
+  (#153 follow-up).** The memory-only wrapper landed in #153 moved
+  to `src/cli/output.ts` as `runCliHandler` / `runCliHandlerAsync`,
+  taking any `{ close(): void }` — `MemoryStore`, `Runtime`,
+  `TraversalStore`. Every traversal verb (status, start, advance,
+  context-set, meta-set, inspect, reset) now runs through the
+  wrapper and closes the runtime before `handleRuntimeError` exits;
+  memory prune refusal paths fold in too. New `CliExit` class
+  carries dual-payload + exit-code throws (`memory prune`'s
+  `result + CONFIRM_REQUIRED` envelope, `traversal advance`'s
+  in-band `BLOCKED` result) through the wrapper. `CONFIRM_REQUIRED`
+  and `MISSING_KEEP` catalogued in the `INVALID_INPUT` group. No
+  wire-format change: exit codes, `error.code` strings, and
+  `error.kind` classifications are unchanged.
+
+- **`MemoryStore.close` no longer leaks WAL + SHM sidecars on error
+  exits (#153).** Every `freelance memory ...` verb except `prune` and
+  `reset` routed through `try { handler } finally { store.close() }`,
+  but `handleError` calls `process.exit` and `process.exit` does not
+  unwind `finally` — so the close ran only on success. New
+  `runMemoryHandler(store, fn)` wrapper in `src/cli/memory.ts` owns
+  the store lifetime for the seven read-path verbs (status, browse,
+  inspect, search, related, by-source, emit) and closes before
+  `handleError` on both success and error paths. The idempotence
+  guard on `MemoryStore.close` makes any surviving caller-side
+  `finally { store.close() }` a harmless no-op.
 
 ### Removed
 
@@ -161,92 +247,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `config.local.yml`. A test checks every flag and verb the README, the
   plugin README, the driving skill, the guide and the CLI's help text
   name against the commander program, per verb.
-
-### Changed
-
-- **`memory search` default page size is now 50 (was 20) (#316).** With no
-  `--limit`, `search` routes through `clampLimit(undefined)` →
-  `DEFAULT_PAGE_LIMIT` (50), matching every other paginated read verb
-  (`browse`, `inspect`, `related`). Default-limit callers get up to 2.5×
-  the rows per page; pass `--limit 20` to restore the old default.
-- **Context descriptors that look malformed are now rejected at load
-  (#339).** A `context` value with a descriptor shape (`type` plus
-  `enum`/`default`) that fails descriptor parsing — e.g. a typo'd
-  `type: strng`, or a `default` outside its declared `type`/`enum` — used
-  to fall through to the `z.unknown()` arm and be silently treated as a
-  literal value, so the intended default never applied. `freelance
-  validate` / first load now fails with `GRAPH_STRUCTURE_INVALID`. A bare
-  `{type: "x"}` with no enum/default is still treated as a literal object
-  (indistinguishable from a descriptor). Declare such values explicitly or
-  give them a valid descriptor.
-- **Memory CLI verbs no longer parse every workflow yaml on startup
-  (#198).** `createMemoryStore` (`src/cli/setup.ts`) ran through
-  `loadGraphSetup` → `loadGraphsGraceful`, which walks every
-  `.workflow.yaml` under the resolved graphs directories and parses +
-  Zod-validates each one. Memory commands operate on a flat namespace
-  with no graph-id coupling, so they only need `graphsDirs +
-  sourceRoot + config`. New `loadMemorySetup` provides exactly that;
-  every `freelance memory <verb>` skips graph parsing. Cost reduction
-  scales with `graphsDirs × graphs per dir`. `loadGraphSetup` is now
-  a thin wrapper that adds graph parsing + `sourceOpts` on top of
-  `loadMemorySetup`, so config also threads through `CliSetup`,
-  killing a duplicate `loadConfigFromDirs` call in
-  `createTraversalStore`.
-
-- **Plugin SessionStart nudge no longer false-positives on Windows.**
-  `plugins/freelance/hooks/nudge.mjs` probed the CLI with
-  `execFileSync("freelance", ["--version"])`. On Windows npm installs
-  three shims for a `bin` entry — `freelance` (extensionless sh
-  script), `freelance.cmd`, `freelance.ps1` — but no `.exe`. Node's
-  `execFile` via libuv either misses them entirely (ENOENT) or trips
-  CVE-2024-27980's BAT/CMD guard, so the missing-CLI install nudge
-  fired on every session for every Windows user even when `freelance`
-  resolved fine in their shell. Switched to `execSync("freelance
-  --version", ...)`, which routes through `cmd.exe` on Windows
-  (PATHEXT resolves `.cmd`) and `/bin/sh` on Unix (shebang dispatch
-  unchanged). Single-string form also sidesteps DEP0190 (Node 24's
-  `shell: true` + args-array deprecation). Hardcoded `--version`
-  means no injection surface.
-
-- **Close-before-exit extended to traversal verbs and memory prune
-  (#153 follow-up).** The memory-only wrapper landed in #153 moved
-  to `src/cli/output.ts` as `runCliHandler` / `runCliHandlerAsync`,
-  taking any `{ close(): void }` — `MemoryStore`, `Runtime`,
-  `TraversalStore`. Every traversal verb (status, start, advance,
-  context-set, meta-set, inspect, reset) now runs through the
-  wrapper and closes the runtime before `handleRuntimeError` exits;
-  memory prune refusal paths fold in too. New `CliExit` class
-  carries dual-payload + exit-code throws (`memory prune`'s
-  `result + CONFIRM_REQUIRED` envelope, `traversal advance`'s
-  in-band `BLOCKED` result) through the wrapper. `CONFIRM_REQUIRED`
-  and `MISSING_KEEP` catalogued in the `INVALID_INPUT` group. No
-  wire-format change: exit codes, `error.code` strings, and
-  `error.kind` classifications are unchanged.
-
-- **`MemoryStore.close` no longer leaks WAL + SHM sidecars on error
-  exits (#153).** Every `freelance memory ...` verb except `prune` and
-  `reset` routed through `try { handler } finally { store.close() }`,
-  but `handleError` calls `process.exit` and `process.exit` does not
-  unwind `finally` — so the close ran only on success. New
-  `runMemoryHandler(store, fn)` wrapper in `src/cli/memory.ts` owns
-  the store lifetime for the seven read-path verbs (status, browse,
-  inspect, search, related, by-source, emit) and closes before
-  `handleError` on both success and error paths. The idempotence
-  guard on `MemoryStore.close` makes any surviving caller-side
-  `finally { store.close() }` a harmless no-op.
-
-### Added
-
-- **Zod validation on the `memory emit` CLI boundary (#158).**
-  `EmitBatchSchema` (in `src/memory/emit-schema.ts`) enforces the
-  documented memory invariants — `content: min(1)`, `entities: 1..4`,
-  `sources: min(1)` — before the payload reaches `store.emit`.
-  Malformed JSON that previously propagated inward as a `TypeError`
-  (null sources, string-as-entities, missing content, top-level
-  non-array) now emits a structured `INVALID_EMIT_SHAPE` error with
-  the failing field path in the message. Syntax-tier failures still
-  emit the pre-existing `INVALID_EMIT_JSON`; the new code is the
-  shape tier alongside.
 
 ## [1.4.1] - 2026-04-22
 
