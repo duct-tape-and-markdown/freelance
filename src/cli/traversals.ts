@@ -18,12 +18,23 @@ import { CliExit, EXIT, outputJson, splitKeyValue } from "./output.js";
 
 // Shared by `start` and `advance` for their `--context` JSON payload.
 function parseContextJson(raw: string): Record<string, unknown> {
+  let parsed: unknown;
   try {
-    return JSON.parse(raw) as Record<string, unknown>;
+    parsed = JSON.parse(raw);
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     throw new EngineError(`--context must be valid JSON: ${msg}`, EC.INVALID_CONTEXT_JSON);
   }
+  // Context is a map of keys to values. An array or a string would be
+  // spread into index keys ("0", "1", …); a number or null would be
+  // dropped without a word.
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new EngineError(
+      `--context must be a JSON object of key/value pairs; got ${raw}`,
+      EC.INVALID_CONTEXT_JSON,
+    );
+  }
+  return parsed as Record<string, unknown>;
 }
 
 // Byte caps for meta key/value pairs at the CLI boundary. Key names

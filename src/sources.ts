@@ -311,7 +311,7 @@ function resolveContent(
 
   // Fall back to whole file
   if (!fs.existsSync(absolutePath)) {
-    throw new Error(`Source file not found: ${absolutePath}`);
+    throw new EngineError(`Source file not found: ${absolutePath}`, EC.FILE_NOT_FOUND);
   }
   return fs.readFileSync(absolutePath, "utf-8");
 }
