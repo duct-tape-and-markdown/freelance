@@ -47,16 +47,16 @@ The test: could a contributor refactoring a sibling file violate the invariant w
 
 ## Releases
 
-npm publishing is **CI-driven by GitHub Releases** (`.github/workflows/publish.yml` fires on `release: published` and runs `npm publish --provenance`). Do NOT `npm publish` from a local machine — the workflow uses an OIDC token and provenance that local publishes won't produce.
+npm publishing is **CI-driven by a tag push**: pushing `v<version>` runs `.github/workflows/release.yml`, which gates the tree, publishes through npm trusted publishing (OIDC, no token; provenance attached), installs the published version from the registry and runs it, then creates the GitHub Release from the version's `CHANGELOG.md` section (`scripts/changelog-section.mjs`). Do NOT `npm publish` from a local machine: npm accepts only the workflow's OIDC identity for this package. The cut is done when the release run is green.
 
-Flow for a patch release (e.g. 1.3.2 → 1.3.3):
+Flow for a release (e.g. 1.3.2 → 1.3.3):
 
-1. Graduate `[Unreleased]` in `CHANGELOG.md` to `[<version>] - YYYY-MM-DD`. Leave a fresh empty `[Unreleased]` above it.
-2. `npm version patch --no-git-tag-version` — bumps `package.json` + `package-lock.json`, runs the `version` script which invokes `scripts/sync-plugin-version.mjs` to rewrite `plugin.json` and `marketplace.json`.
+1. Graduate `[Unreleased]` in `CHANGELOG.md` to `[<version>] - YYYY-MM-DD`. Leave a fresh empty `[Unreleased]` above it. The release page is this section, so it must not be empty.
+2. `npm version patch --no-git-tag-version` (or `minor` / `major`) — bumps `package.json` + `package-lock.json`, runs the `version` script which invokes `scripts/sync-plugin-version.mjs` to rewrite `plugin.json` and `marketplace.json`.
 3. The `version` script only `git add`s `plugin.json` — **manually stage the rest**: `git add CHANGELOG.md package.json package-lock.json .claude-plugin/marketplace.json`.
-4. `git commit -m "release: <version>"` and `git tag v<version>`. A Biome-format pre-commit hook runs; if it finds unformatted files the commit is rejected — run `npx biome format --write <files>` (or `npx biome check --write .`) and retry **before** tagging. If a tag got created against the previous commit because of a silent commit failure, delete it (`git tag -d v<version>`, plus `git push origin :v<version>` if it's already on the remote) and re-tag after the real release commit lands.
-5. Push main + tag: `git push origin main v<version>`. Verify first: `git log --oneline -1 v<version>` should point at the `release: <version>` commit.
-6. `gh release create v<version> --title "v<version>" --notes "$(...)"` — CI workflow picks this up and publishes to npm.
+4. `git commit -m "release: <version>"`. A Biome-format pre-commit hook runs; if it finds unformatted files the commit is rejected — run `npx biome format --write <files>` (or `npx biome check --write .`) and retry. Land the commit on `main` (directly or through a PR).
+5. Tag the commit on `main` that carries the bump and push the tag: `git tag v<version> <sha> && git push origin v<version>`. The workflow refuses a tag whose version differs from `package.json`. A pre-release version (`1.4.0-beta.1`) publishes under the `beta` dist-tag and marks the GitHub Release as a pre-release.
+6. Watch the `Release` run. Re-running it after a failure is safe: it skips the publish when the registry already has the version, and skips the GitHub Release when one exists.
 
 ### After a release: the plugin nudge is the CLI update signal
 
