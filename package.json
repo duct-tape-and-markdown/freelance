@@ -70,7 +70,7 @@
   "dependencies": {
     "@dagrejs/graphlib": "^4.0.1",
     "commander": "^15.0.0",
-    "js-yaml": "^4.1.0",
+    "js-yaml": "^5.5.1",
     "remark-parse": "^11.0.0",
     "unified": "^11.0.5",
     "zod": "^4.3.6"
