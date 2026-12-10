@@ -491,6 +491,64 @@ describe("MemoryStore", () => {
     });
   });
 
+  describe("search query syntax", () => {
+    beforeEach(() => {
+      writeFile(tmpDir, "a.ts", "x");
+      store.emit([
+        {
+          content: "The parser in src/a.ts doesn't accept query-driven input and stops.",
+          entities: ["parser"],
+          sources: ["a.ts"],
+        },
+        {
+          content: "Timeout error: the retry loop gives up.",
+          entities: ["retry"],
+          sources: ["a.ts"],
+        },
+      ]);
+    });
+
+    it.each([
+      ["a path", "src/a.ts"],
+      ["an apostrophe", "doesn't"],
+      ["a colon", "error: the"],
+      ["a dangling operator", "parser AND"],
+      ["an unterminated quote", '"parser'],
+      ["unbalanced parentheses", "(parser"],
+    ])("matches plain text holding %s instead of failing", (_label, query) => {
+      const result = store.search(query);
+      expect(result.total).toBe(1);
+      expect(result.propositions).toHaveLength(1);
+    });
+
+    it("requires every term of a plain-text query", () => {
+      expect(store.search("src/a.ts retry").total).toBe(0);
+    });
+
+    it.each([
+      ["a quoted phrase", '"retry loop"', 1],
+      ["a prefix", "retr*", 1],
+      ["OR", "parser OR retry", 2],
+      ["NOT", "error NOT parser", 1],
+      ["a hyphenated compound", "query-driven", 1],
+    ])("keeps the FTS5 meaning of %s", (_label, query, expected) => {
+      expect(store.search(query).total).toBe(expected);
+    });
+
+    it.each([
+      ["empty", ""],
+      ["blank", "   "],
+      ["punctuation only", "--"],
+    ])("answers no matches for a query that is %s", (_label, query) => {
+      expect(store.search(query)).toEqual({ query, propositions: [], total: 0 });
+    });
+
+    it("does not read a database failure as a malformed query", () => {
+      store.close();
+      expect(() => store.search("parser")).toThrow();
+    });
+  });
+
   describe("status", () => {
     it("returns overall counts", () => {
       writeFile(tmpDir, "a.ts", "x");

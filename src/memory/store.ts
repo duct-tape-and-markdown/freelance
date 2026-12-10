@@ -108,6 +108,46 @@ function hashPropContent(content: string): string {
   return crypto.createHash("sha256").update(normalized).digest("hex").substring(0, 16);
 }
 
+// SQLite's generic "SQL logic error" result code, which is what FTS5
+// answers for a MATCH expression it cannot parse. A lock or I/O failure
+// carries a different code and must not be read as a malformed query.
+const SQLITE_ERROR = 1;
+
+function ftsAccepts(db: Db, expression: string): boolean {
+  try {
+    db.prepare("SELECT 1 FROM propositions_fts WHERE propositions_fts MATCH ? LIMIT 1").get(
+      expression,
+    );
+    return true;
+  } catch (e) {
+    if ((e as { errcode?: unknown }).errcode === SQLITE_ERROR) return false;
+    throw e;
+  }
+}
+
+/**
+ * The FTS5 MATCH expression for a search query, or null when the query
+ * holds no term to match.
+ *
+ * A query FTS5 accepts keeps its FTS5 meaning: quoted phrases, prefix
+ * `*`, AND / OR / NOT. Any other query is plain text. FTS5 gives `/`,
+ * `.`, `'` and `:` syntactic meaning, so `src/a.ts` or `what's` is an
+ * error as written; each whitespace-separated term of such a query is
+ * matched as a literal string, all terms required.
+ */
+function ftsMatchExpression(db: Db, query: string): string | null {
+  const terms = query.split(/\s+/).filter(Boolean);
+  if (terms.length === 0) return null;
+
+  // A bare hyphen is FTS5's NOT operator; between two words the caller
+  // means the compound ("query-driven"), so read it as a space. Quoted
+  // phrases are left alone.
+  const hyphensAsSpaces = query.replace(/(?<!["])\b(\w+)-(\w+)\b(?!["])/g, "$1 $2");
+  if (ftsAccepts(db, hyphensAsSpaces)) return hyphensAsSpaces;
+
+  return terms.map((term) => `"${term.replaceAll('"', '""')}"`).join(" ");
+}
+
 export class MemoryStore {
   private _db: Db | undefined;
   private readonly dbFactory: () => Db;
@@ -525,10 +565,8 @@ export class MemoryStore {
     const shape: PropositionShape = options?.shape ?? "full";
     const includeOrphans = options?.includeOrphans ?? false;
 
-    // Sanitize query: replace bare hyphens with spaces so FTS5 doesn't
-    // interpret them as the NOT operator (e.g. "query-driven" → "query driven")
-    // Preserve explicitly quoted phrases and prefix wildcards.
-    const sanitized = query.replace(/(?<!["])\b(\w+)-(\w+)\b(?!["])/g, "$1 $2");
+    const match = ftsMatchExpression(this.db, query);
+    if (match === null) return { query, propositions: [], total: 0 };
 
     // Scope (#314): the FTS-matched proposition ids. Scoping the stale
     // scan to the matches keeps hashing cheap (only the files those props
@@ -536,7 +574,7 @@ export class MemoryStore {
     // same match set), so the stale-hide and total below stay consistent.
     const ftsMatchSql =
       "SELECT p2.id FROM propositions p2 JOIN propositions_fts fts2 ON p2.rowid = fts2.rowid WHERE propositions_fts MATCH ?";
-    primeStaleFilter(this.db, this.sourceRoot, cache, { sql: ftsMatchSql, params: [sanitized] });
+    primeStaleFilter(this.db, this.sourceRoot, cache, { sql: ftsMatchSql, params: [match] });
 
     // Stale propositions are hidden BY DEFAULT (matching browse/bySource
     // and the orphan-hiding lens in memory-intent.md). includeOrphans
@@ -548,12 +586,12 @@ export class MemoryStore {
       `SELECT COUNT(*) FROM propositions p
        JOIN propositions_fts fts ON p.rowid = fts.rowid
        WHERE propositions_fts MATCH ?${notStaleJoin}`,
-      [sanitized],
+      [match],
       `SELECT p.* FROM propositions p
        JOIN propositions_fts fts ON p.rowid = fts.rowid
        WHERE propositions_fts MATCH ?${notStaleJoin}
        ORDER BY fts.rank LIMIT ?`,
-      [sanitized, limit],
+      [match, limit],
     );
 
     const entitiesByProp = fetchEntitiesByProp(

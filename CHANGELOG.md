@@ -55,6 +55,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pattern as `.gitignore`; user-authored files (no marker) are left
   alone.
 
+- **`memory search` accepts plain text.** The query went to FTS5 as
+  written, and FTS5 reads `/`, `.`, `'` and `:` as syntax, so
+  `freelance memory search src/a.ts` or `"what's cached"` answered
+  `INTERNAL` ("fts5: syntax error") with exit 1, the report-and-stop code.
+  A query FTS5 accepts keeps its FTS5 meaning (quoted phrases, `prefix*`,
+  AND / OR / NOT). Any other query is now matched as plain text, each
+  whitespace-separated term literally and all of them required, and an
+  empty query answers no matches. The `memory_search` hook shares the
+  change.
+
 - **`freelance memory reset --confirm` no longer leaves an empty
   `memory/` directory behind (#197).** `resolveMemoryConfig` in
   `src/cli/setup.ts` was a path resolver that performed `mkdirSync`
