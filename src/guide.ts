@@ -325,7 +325,7 @@ Built-in hooks fire automatically on node arrival instead of requiring an agent 
 
 - **memory_status**: proposition/entity counts. No args.
 - **memory_browse**: page of entities. Args: \`name\`, \`kind\`, \`limit\`, \`offset\` (all optional).
-- **memory_search**: FTS5 search over propositions. Args: \`query\` (required), \`limit\` (optional).
+- **memory_search**: full-text search over propositions, with the query syntax of \`freelance memory search\`. Args: \`query\` (required), \`limit\` (optional).
 - **memory_related**: neighbor entities sharing propositions with one entity. Args: \`entity\` (required).
 - **memory_inspect**: full detail (propositions, neighbors, source files) for one entity. Args: \`entity\` (required).
 - **memory_by_source**: prior knowledge keyed by source path. Args: \`paths\` (required string array). The hook accepts an array so a single onEnter declaration can fan out over \`context.filesReadPaths\`. Caller-provided lists are capped at 50 paths per call (longer should be a script hook). Returns \`{ priorKnowledgeByPath, priorKnowledgePathsConsidered, priorKnowledgePathsTruncated }\`.
