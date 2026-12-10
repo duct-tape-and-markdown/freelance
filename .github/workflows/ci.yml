@@ -59,7 +59,7 @@ jobs:
           # Runs AFTER attw: attw --pack . deletes the tarball it creates during
           # cleanup, which would also wipe ours since they share a filename.
           npm pack --ignore-scripts --silent > /dev/null
-          echo "tarball=$(ls freelance-mcp-*.tgz | head -1)" >> "$GITHUB_OUTPUT"
+          echo "tarball=$(ls dtmd-freelance-*.tgz | head -1)" >> "$GITHUB_OUTPUT"
 
       - name: publint
         run: npx -y publint "${{ steps.pack.outputs.tarball }}"
@@ -72,7 +72,7 @@ jobs:
           npm install "$GITHUB_WORKSPACE/${{ steps.pack.outputs.tarball }}"
           # Library import — asserts pure side-effect-free import and expected export surface
           node --input-type=module -e "
-          import * as pkg from 'freelance-mcp';
+          import * as pkg from '@dtmd/freelance';
           const keys = Object.keys(pkg);
           if (keys.length < 5) {
             console.error('Library exports missing:', keys);

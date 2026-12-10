@@ -239,6 +239,38 @@ describe("CLI init", () => {
     expect(settings.hooks.UserPromptSubmit).toHaveLength(1);
   });
 
+  it("does not add a SessionStart hook beside one written under the old package name", async () => {
+    const settingsDir = path.join(workDir, ".claude");
+    fs.mkdirSync(settingsDir, { recursive: true });
+    const legacy = {
+      hooks: {
+        SessionStart: [
+          {
+            matcher: "",
+            hooks: [
+              { type: "command", command: "npx -y freelance-mcp@latest status", timeout: 10 },
+            ],
+          },
+        ],
+      },
+    };
+    fs.writeFileSync(path.join(settingsDir, "settings.json"), JSON.stringify(legacy, null, 2));
+    await init(defaults({ hooks: true }));
+    const settings = JSON.parse(fs.readFileSync(path.join(settingsDir, "settings.json"), "utf-8"));
+    expect(settings.hooks.SessionStart).toHaveLength(1);
+    expect(settings.hooks.UserPromptSubmit).toHaveLength(1);
+  });
+
+  it("names the @dtmd/freelance package in the SessionStart hook", async () => {
+    await init(defaults({ hooks: true }));
+    const settings = JSON.parse(
+      fs.readFileSync(path.join(workDir, ".claude", "settings.json"), "utf-8"),
+    );
+    expect(settings.hooks.SessionStart[0].hooks[0].command).toBe(
+      "npx -y @dtmd/freelance@latest status",
+    );
+  });
+
   it("preserves existing settings when adding hooks", async () => {
     const settingsDir = path.join(workDir, ".claude");
     fs.mkdirSync(settingsDir, { recursive: true });

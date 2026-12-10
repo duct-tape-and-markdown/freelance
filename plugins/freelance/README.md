@@ -34,7 +34,7 @@ The built-in hooks are intentionally minimal. If you want reactive behaviour —
 After installing the plugin, scaffold the project with the CLI:
 
 ```bash
-npx -y freelance-mcp@latest init --client claude-code --scope project --yes
+npx -y @dtmd/freelance@latest init --client claude-code --scope project --yes
 ```
 
 Creates `.freelance/` with a starter workflow, installs the driving skill into `.claude/skills/freelance/`, and appends a Freelance section to `CLAUDE.md`. Then add your own `.workflow.yaml` files. Run `freelance guide` for the graph definition format.
@@ -44,7 +44,7 @@ Creates `.freelance/` with a starter workflow, installs the driving skill into `
 For Cursor, Windsurf, or Cline, the same CLI command handles setup:
 
 ```bash
-npx -y freelance-mcp@latest init --client cursor   # or windsurf, cline
+npx -y @dtmd/freelance@latest init --client cursor   # or windsurf, cline
 ```
 
 The driving skill is Claude-Code-specific; other clients use the CLI directly (`freelance status`, `freelance start`, `freelance advance`, etc. — run `freelance --help` for the full surface).

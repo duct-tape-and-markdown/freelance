@@ -19,7 +19,7 @@ Requires Node.js 22.12 or newer.
 2. Make your changes
 3. Run `npm run build` — must compile with zero errors
 4. Run `npm test` — every test must pass. `npm run test:coverage` enforces the 90% line coverage threshold
-5. Run `npx freelance-mcp validate templates/` — all starter templates must validate cleanly
+5. Run `npx @dtmd/freelance validate templates/` — all starter templates must validate cleanly
 6. Open a PR against `main`
 
 ## Project Structure
@@ -36,7 +36,7 @@ Requires Node.js 22.12 or newer.
 
 Graphs are YAML files with the `.workflow.yaml` extension. Look at the starter templates in `templates/` for examples, or run `freelance guide` for the full schema. Validate your graphs with:
 ```bash
-npx freelance-mcp validate path/to/graphs/
+npx @dtmd/freelance validate path/to/graphs/
 ```
 
 ## Code Style

@@ -1,6 +1,6 @@
 {
-  "name": "freelance-mcp",
-  "version": "1.5.0",
+  "name": "@dtmd/freelance",
+  "version": "1.5.1",
   "mcpName": "io.github.duct-tape-and-markdown/freelance",
   "type": "module",
   "sideEffects": false,

@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-10
+
+### Changed
+
+- **The npm package is now `@dtmd/freelance`.** Releases up to 1.5.0
+  were published as `freelance-mcp`, which is deprecated and gets no
+  further versions. The binary is still `freelance`, and the library
+  imports move with the package (`@dtmd/freelance`,
+  `@dtmd/freelance/core`). Both packages provide the `freelance`
+  binary, so npm refuses the new global install while the old one is
+  present; move with
+  `npm uninstall -g freelance-mcp && npm install -g @dtmd/freelance`.
+  The plugin's out-of-date nudge gives that command to a CLI at 1.5.0
+  or older, and the plain install to anything newer.
+
+- **`freelance init --hooks` writes `npx -y @dtmd/freelance@latest status`**
+  as the SessionStart hook. A project that already carries the old
+  `npx -y freelance-mcp@latest status` hook keeps it, and re-running
+  init does not add a second one beside it. That hook keeps running
+  1.5.0 until you change its command to the new package name.
+
 ## [1.5.0] - 2026-12-10
 
 ### Added
