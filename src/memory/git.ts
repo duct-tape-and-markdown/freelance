@@ -63,21 +63,20 @@ export function resolveGitTopLevel(cwd: string): string | null {
 /**
  * Batched blob read via `git cat-file --batch`. One subprocess, many
  * specs; stdin feeds `<ref>:<path>` lines, stdout streams responses.
- * Output format per spec (binary-safe):
+ * Anything that is not a blob reads as null: "not present". Parsing is
+ * `parseCatFileBatch`.
  *
- *   "<oid> <type> <size>\n<bytes>\n"   when the ref has an object there
- *   "<spec> missing\n"                 when it doesn't (also "ambiguous")
- *
- * Every object carries its payload, a tree at a directory path included,
- * so the reader steps over the payload whatever the type and keeps the
- * bytes of blobs only. Anything that is not a blob reads as null: "not
- * present". A response the reader cannot parse throws, because losing
- * its place would read every later spec as not present, and prune
- * deletes what is not present.
+ * A path holding a newline or carriage return cannot be written as one
+ * stdin line, so such a spec throws rather than reading as not present.
  */
 export function readBlobsAtRefs(cwd: string, specs: string[]): Map<string, Buffer | null> {
-  const out = new Map<string, Buffer | null>();
-  if (specs.length === 0) return out;
+  if (specs.length === 0) return new Map();
+  const unwritable = specs.find((spec) => /[\r\n]/.test(spec));
+  if (unwritable !== undefined) {
+    throw new Error(
+      `git cat-file --batch cannot read a path holding a line break: ${JSON.stringify(unwritable)}`,
+    );
+  }
 
   const res = spawnSync("git", ["-C", cwd, "cat-file", "--batch"], {
     input: `${specs.join("\n")}\n`,
@@ -104,25 +103,53 @@ export function readBlobsAtRefs(cwd: string, specs: string[]): Map<string, Buffe
   if (res.status !== 0 || !res.stdout) {
     throw new Error(`git cat-file --batch failed (status ${res.status ?? "null"})`);
   }
+  return parseCatFileBatch(specs, res.stdout as Buffer);
+}
 
-  const buf = res.stdout as Buffer;
+/**
+ * Pair `git cat-file --batch` output with the specs that produced it, one
+ * answer per spec, in order (https://git-scm.com/docs/git-cat-file,
+ * BATCH OUTPUT):
+ *
+ *   "<oid> <type> <size>\n<payload>\n"   an object of any type
+ *   "<oid> submodule\n"                   a gitlink whose commit is absent (git 2.51+)
+ *   "<spec> missing\n"                    no object at that path (also "ambiguous")
+ *
+ * Every object carries its payload, a tree at a directory path included,
+ * so the parser steps over it whatever the type and keeps blob bytes
+ * only. Output it cannot pair exactly (an unknown header, answers ending
+ * early, bytes left over) throws: out of step, every later spec would
+ * read as not present, and prune deletes what is not present.
+ */
+export function parseCatFileBatch(specs: string[], buf: Buffer): Map<string, Buffer | null> {
+  const out = new Map<string, Buffer | null>();
   let offset = 0;
   for (const spec of specs) {
     const nl = buf.indexOf(0x0a, offset);
     if (nl < 0) throw new Error(`git cat-file --batch ended before answering ${spec}`);
     const header = buf.subarray(offset, nl).toString("utf-8");
     offset = nl + 1;
-    if (header.endsWith(" missing") || header.endsWith(" ambiguous")) {
+    if (header === `${spec} missing` || header === `${spec} ambiguous`) {
       out.set(spec, null);
       continue;
     }
-    const [, type, sizeText, extra] = header.split(" ");
-    const size = Number(sizeText);
-    if (extra !== undefined || !Number.isSafeInteger(size) || size < 0) {
+    const fields = header.split(" ");
+    if (fields.length === 2 && fields[1] === "submodule") {
+      out.set(spec, null);
+      continue;
+    }
+    const size = Number(fields[2]);
+    if (fields.length !== 3 || !Number.isSafeInteger(size) || size < 0) {
       throw new Error(`git cat-file --batch answered ${spec} with an unreadable header: ${header}`);
     }
-    out.set(spec, type === "blob" ? Buffer.from(buf.subarray(offset, offset + size)) : null);
+    if (offset + size >= buf.length || buf[offset + size] !== 0x0a) {
+      throw new Error(`git cat-file --batch answered ${spec} with a truncated object`);
+    }
+    out.set(spec, fields[1] === "blob" ? Buffer.from(buf.subarray(offset, offset + size)) : null);
     offset += size + 1;
+  }
+  if (offset !== buf.length) {
+    throw new Error("git cat-file --batch answered more than it was asked");
   }
   return out;
 }

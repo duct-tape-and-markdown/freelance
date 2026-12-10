@@ -86,8 +86,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   every object but a blob to have no payload, so a tree in the batch put
   it out of step and every path read after it looked absent at that ref.
   Prune then deleted those rows, and their propositions when no other
-  source held them. The reader now steps over every payload, and a
-  response it cannot parse stops the prune instead of reading as absent.
+  source held them. The reader now steps over every payload, reads a
+  submodule as absent, and stops the prune when it cannot pair git's
+  answers with the paths it asked about, including a stored path that
+  holds a line break, instead of reading them as absent.
 
 - **`memory prune` no longer deletes rows that are live at a `--keep`
   ref when a file is stored under two spellings.** `memory emit` stored a
