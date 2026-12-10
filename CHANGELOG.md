@@ -82,9 +82,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a pinned local install".
 
 - **`memory prune` no longer deletes live rows after a path that is a
-  directory at a `--keep` ref.** Its batched `git cat-file` reader took
-  every object but a blob to have no payload, so a tree in the batch put
-  it out of step and every path read after it looked absent at that ref.
+  directory or a submodule at a `--keep` ref.** Its batched `git cat-file`
+  reader took every object but a blob to have no payload, so a tree or a
+  commit in the batch put it out of step and every path read after it looked absent at that ref.
   Prune then deleted those rows, and their propositions when no other
   source held them. The reader now steps over every payload, reads a
   submodule as absent, and stops the prune when it cannot pair git's

@@ -138,8 +138,8 @@ export function parseCatFileBatch(specs: string[], buf: Buffer): Map<string, Buf
       out.set(spec, null);
       continue;
     }
-    const size = Number(fields[2]);
-    if (fields.length !== 3 || !Number.isSafeInteger(size) || size < 0) {
+    const size = /^\d+$/.test(fields[2] ?? "") ? Number(fields[2]) : Number.NaN;
+    if (fields.length !== 3 || !Number.isSafeInteger(size)) {
       throw new Error(`git cat-file --batch answered ${spec} with an unreadable header: ${header}`);
     }
     if (offset + size >= buf.length || buf[offset + size] !== 0x0a) {

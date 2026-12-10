@@ -80,6 +80,7 @@ describe("parseCatFileBatch", () => {
     ["an object cut short", ["r:a"], `${oid} blob 5\nab`],
     ["more answers than specs", ["r:a"], `${oid} blob 1\nx\nr:b missing\n`],
     ["an unreadable header", ["r:a"], "something else entirely\n"],
+    ["a header with no size", ["r:a"], `${oid} blob \n\n`],
   ])("throws on %s", (_label, specs, text) => {
     expect(() => parse(specs, text)).toThrow(/git cat-file --batch/);
   });
