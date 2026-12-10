@@ -391,6 +391,32 @@ describe("MemoryStore", () => {
   });
 
   describe("bySource", () => {
+    it("stores and finds a file under one path, however the caller spells it", () => {
+      fs.mkdirSync(path.join(tmpDir, "src"));
+      writeFile(tmpDir, "src/auth.ts", "class Auth {}");
+      const spellings = [
+        "src/auth.ts",
+        "./src/auth.ts",
+        "src//auth.ts",
+        "src/../src/auth.ts",
+        path.join(tmpDir, "src", "auth.ts"),
+      ];
+      store.emit(
+        spellings.map((spelling, i) => ({
+          content: `Auth claim number ${i}.`,
+          entities: ["Auth"],
+          sources: [spelling],
+        })),
+      );
+
+      expect(store.inspect("Auth").source_files).toEqual(["src/auth.ts"]);
+      for (const spelling of spellings) {
+        const result = store.bySource(spelling);
+        expect(result.file_path).toBe("src/auth.ts");
+        expect(result.total).toBe(spellings.length);
+      }
+    });
+
     it("finds propositions derived from a source file", () => {
       writeFile(tmpDir, "auth.ts", "class Auth {}");
       store.emit([{ content: "Auth validates.", entities: ["Auth"], sources: ["auth.ts"] }]);
