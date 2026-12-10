@@ -417,6 +417,98 @@ describe("MemoryStore", () => {
       }
     });
 
+    describe("rows stored before paths were normalized", () => {
+      // Earlier releases stored a relative source path as written. Plant
+      // such rows behind the store's back, then reopen it.
+      function plant(rows: Array<[string, string, string]>): void {
+        const raw = new DatabaseSync(path.join(tmpDir, "memory.db"));
+        try {
+          const insert = raw.prepare(
+            "INSERT INTO proposition_sources (proposition_id, file_path, content_hash) VALUES (?, ?, ?)",
+          );
+          for (const row of rows) insert.run(...row);
+        } finally {
+          raw.close();
+        }
+      }
+
+      function storedRows(): Array<{
+        proposition_id: string;
+        file_path: string;
+        content_hash: string;
+      }> {
+        const raw = new DatabaseSync(path.join(tmpDir, "memory.db"));
+        try {
+          return raw
+            .prepare(
+              "SELECT proposition_id, file_path, content_hash FROM proposition_sources ORDER BY proposition_id, file_path",
+            )
+            .all() as Array<{ proposition_id: string; file_path: string; content_hash: string }>;
+        } finally {
+          raw.close();
+        }
+      }
+
+      it("finds them by any spelling once the store reopens", () => {
+        fs.mkdirSync(path.join(tmpDir, "src"));
+        writeFile(tmpDir, "src/auth.ts", "class Auth {}");
+        const { propositions } = store.emit([
+          { content: "First auth claim.", entities: ["Auth"], sources: ["src/auth.ts"] },
+          { content: "Second auth claim.", entities: ["Auth"], sources: ["src/auth.ts"] },
+        ]);
+        const [first, second] = propositions;
+        const hash = storedRows()[0].content_hash;
+        store.close();
+        const raw = new DatabaseSync(path.join(tmpDir, "memory.db"));
+        raw.prepare("DELETE FROM proposition_sources").run();
+        raw.close();
+        plant([
+          [first.id, "./src/auth.ts", hash],
+          [second.id, "src//auth.ts", hash],
+        ]);
+
+        store = makeMemoryStore(path.join(tmpDir, "memory.db"), tmpDir);
+
+        for (const spelling of ["src/auth.ts", "./src/auth.ts", "src//auth.ts"]) {
+          expect(store.bySource(spelling).total, spelling).toBe(2);
+        }
+        expect(store.inspect("Auth").source_files).toEqual(["src/auth.ts"]);
+      });
+
+      it("keeps the later row's hash where one proposition cites two spellings", () => {
+        fs.mkdirSync(path.join(tmpDir, "src"));
+        writeFile(tmpDir, "src/auth.ts", "class Auth {}");
+        const { propositions } = store.emit([
+          { content: "Auth claim.", entities: ["Auth"], sources: ["src/auth.ts"] },
+        ]);
+        const id = propositions[0].id;
+        store.close();
+        plant([[id, "./src/auth.ts", "later-hash"]]);
+
+        store = makeMemoryStore(path.join(tmpDir, "memory.db"), tmpDir);
+        store.status();
+
+        expect(storedRows()).toEqual([
+          { proposition_id: id, file_path: "src/auth.ts", content_hash: "later-hash" },
+        ]);
+      });
+
+      it("leaves a path outside the source root as it was stored", () => {
+        writeFile(tmpDir, "auth.ts", "class Auth {}");
+        const { propositions } = store.emit([
+          { content: "Auth claim.", entities: ["Auth"], sources: ["auth.ts"] },
+        ]);
+        const id = propositions[0].id;
+        store.close();
+        plant([[id, "../elsewhere/./auth.ts", "h"]]);
+
+        store = makeMemoryStore(path.join(tmpDir, "memory.db"), tmpDir);
+        store.status();
+
+        expect(storedRows().map((r) => r.file_path)).toEqual(["../elsewhere/./auth.ts", "auth.ts"]);
+      });
+    });
+
     it("finds propositions derived from a source file", () => {
       writeFile(tmpDir, "auth.ts", "class Auth {}");
       store.emit([{ content: "Auth validates.", entities: ["Auth"], sources: ["auth.ts"] }]);

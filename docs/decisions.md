@@ -308,6 +308,14 @@ Post-#74 the `mtime_ms` column was neither written nor read — drift detection 
 
 Anchors: `src/memory/db.ts`, `src/memory/sources.ts`.
 
+### A source file has one stored path
+
+`proposition_sources.file_path` holds `storedSourcePath` of the path relative to the source root: normalized, forward slashes. `emit` writes it, `by-source` looks it up, and prune maps each git spec back to exactly one stored path. A database written before emit normalized is migrated on open; normalizing a relative path does not depend on the source root, so the migration needs none, and where one proposition cited a file under two spellings the later row's hash is kept.
+
+**What would break if reversed:** storing a path as written splits one file's provenance across rows. A lookup by one spelling misses the others, and prune credits a blob live at a `--keep` ref to one spelling and deletes the rest.
+
+Anchors: `src/memory/db.ts` (`storedSourcePath`, `migrateNormalizeSourcePaths`), `src/memory/store.ts` (`prepareSourcePath`), `src/memory/prune.ts`.
+
 ### Read-time staleness is scoped to the query's reachable propositions
 
 Every filtering memory read used to compute staleness over the **entire** `proposition_sources` table — `readFileSync` + SHA-256 of every distinct source file in the DB — regardless of how narrow the query was (#314). Since the DB opens lazily and every `freelance` verb is a fresh process (§ "Memory database opens lazily on first access"), there is no cross-call amortization: each `memory inspect SomeEntity` re-paid the full O(distinct-source-files) hash cost from cold. That scales with total corpus — the exact dimension memory-intent.md stakes the product on.

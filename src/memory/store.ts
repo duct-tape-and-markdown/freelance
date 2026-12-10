@@ -18,7 +18,7 @@ import crypto from "node:crypto";
 import path from "node:path";
 import { EC, EngineError } from "../errors.js";
 import { hashSourceFile, resolveSourcePath } from "../sources.js";
-import { countQuery, type Db, paginate, withTransaction } from "./db.js";
+import { countQuery, type Db, paginate, storedSourcePath, withTransaction } from "./db.js";
 import {
   computeStatus,
   countNeighbors,
@@ -213,10 +213,9 @@ export class MemoryStore {
    * path and the resolved absolute path. Throws `SOURCE_OUTSIDE_ROOT` if
    * the path escapes the source root.
    *
-   * The stored path is the one spelling a file has in the store: relative
-   * to the source root, normalized, forward slashes. `src/a.ts`,
-   * `./src/a.ts`, `src//a.ts` and the absolute path all store and look up
-   * the same row, so a file's provenance never splits across spellings.
+   * The stored path is `storedSourcePath` of the path relative to the
+   * source root, so `src/a.ts`, `./src/a.ts` and the absolute path all
+   * store and look up the same row.
    *
    * Shared by write paths (`emit`) and reads (`bySource`) so the
    * "user-supplied file path → stored path" contract lives in one place
@@ -234,7 +233,7 @@ export class MemoryStore {
   } {
     const resolvedPath = resolveSourcePath(filePath, this.sourceRoot, { enforceBoundary: true });
 
-    const storedPath = path.relative(this.sourceRoot, resolvedPath).split(path.sep).join("/");
+    const storedPath = storedSourcePath(path.relative(this.sourceRoot, resolvedPath));
 
     return { storedPath, resolvedPath };
   }
